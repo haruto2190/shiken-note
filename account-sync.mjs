@@ -2,7 +2,7 @@ export async function readStudyAccount(login) {
   const key = login.uid;
   if (!key) return null;
   const record = await login.read(key);
-  if (login.uid !== key) throw new Error('GitHubのログイン状態が変わりました。');
+  if (login.uid !== key) throw new Error('ログイン状態が変わりました。');
   return {key, login, revision: record?.revision ?? null, state: record ? JSON.parse(record.data) : null};
 }
 

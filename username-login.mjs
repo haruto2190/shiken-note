@@ -1,4 +1,12 @@
-export async function initializeGitHubLogin(config) {
+export function accountEmail(username) {
+  const name = username.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{2,31}$/u.test(name)) {
+    throw new Error('ユーザー名は半角英数字で始め、半角英数字・ハイフン・アンダースコアで3〜32文字にしてください。');
+  }
+  return name + '@users.shiken-note.invalid';
+}
+
+export async function initializeUsernameLogin(config) {
   const [{initializeApp}, authSDK, databaseSDK] = await Promise.all([
     import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
     import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
@@ -9,11 +17,10 @@ export async function initializeGitHubLogin(config) {
   auth.languageCode = 'ja';
   await auth.authStateReady();
 
-  const provider = new authSDK.GithubAuthProvider();
   const database = databaseSDK.getDatabase(app);
 
   function accountRef(uid) {
-    if (auth.currentUser?.uid !== uid) throw new Error('GitHubのログイン状態が変わりました。');
+    if (auth.currentUser?.uid !== uid) throw new Error('ログイン状態が変わりました。');
     return databaseSDK.ref(database, 'studyAccounts/' + uid);
   }
 
@@ -22,7 +29,11 @@ export async function initializeGitHubLogin(config) {
     onUserChanged(onChange) {
       return authSDK.onAuthStateChanged(auth, user => onChange(user?.uid ?? null));
     },
-    signIn: () => authSDK.signInWithPopup(auth, provider),
+    signIn: (username, password) => authSDK.signInWithEmailAndPassword(auth, accountEmail(username), password),
+    register(username, password) {
+      if (password.length < 8) throw new Error('パスワードは8文字以上にしてください。');
+      return authSDK.createUserWithEmailAndPassword(auth, accountEmail(username), password);
+    },
     signOut: () => authSDK.signOut(auth),
     read(uid) {
       const target = accountRef(uid);

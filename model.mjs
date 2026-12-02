@@ -1,9 +1,10 @@
-import {defaultVol7, defaultVolumes} from './default-volumes.mjs';
+import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
 import {defaultFirstTerm} from './default-first-term.mjs';
 import {defaultAndroid} from './default-android.mjs';
 import {previousAndroidItems} from './previous-android.mjs';
 import {defaultDatabase, defaultDatabaseFunctions} from './default-database.mjs';
-import {normalizeExamImages} from './exam-import.mjs';
+import {defaultDatabasePrediction} from './default-database-prediction.mjs';
+import {canUpgradeExamImages, examQuestionKey, normalizeExamImages} from './exam-import.mjs';
 
 export const STORAGE_KEY = 'shiken-note.v1';
 export const MAX_QUESTIONS = 1000;
@@ -14,6 +15,9 @@ export const ANDROID_DEFAULT_VERSION = 3;
 const MAX_CHOICE_LENGTH = 1600;
 const MAX_HISTORY = 100;
 const volumeCollections = defaultVolumes.map(([name, entries]) => [`default-${name}`, name, entries]);
+const vol1Content = new Map(defaultVol1Content.map(({source, ...content}) =>
+  [examQuestionKey(source), content]
+));
 const vol7Collection = [['default-vol7', 'vol7', defaultVol7]];
 const firstTermCollection = [['default-first-term', '前期', defaultFirstTerm]];
 const databaseFolderName = 'データベース';
@@ -21,6 +25,15 @@ const [databaseCollection, databaseFunctionsCollection] = [defaultDatabase, defa
   .map(items => [['default-database', databaseFolderName, items.map(
     ({title, question, answer, multipleChoice}) => ['', title, databaseFolderName, question, answer, multipleChoice]
   )]]);
+const databasePredictionFolderId = 'default-database-prediction';
+const databasePredictionFolderName = 'データベース予想問題';
+const databasePredictionCollection = [[
+  databasePredictionFolderId,
+  databasePredictionFolderName,
+  defaultDatabasePrediction.map(
+    ({title, subject, question, answer, multipleChoice}) => ['', title, subject, question, answer, multipleChoice]
+  )
+]];
 const formerVolumeContent = new Map(volumeCollections.flatMap(([baseId, , entries]) =>
   entries.flatMap((entry, index) => entry[5] ? [[`${baseId}-${index + 1}`, entry]] : [])));
 const defaultChoiceStems = new Set(
@@ -45,12 +58,16 @@ export function initialState() {
     defaultVolumesAdded: false,
     defaultVolumeContentAdded: false,
     defaultVolumeLinksRestored: false,
+    defaultVol1BackupContentAdded: false,
     defaultVol7Added: false,
     defaultFirstTermAdded: false,
     defaultAndroidVersion: 0,
     androidArchiveRemoved: false,
     defaultDatabaseAdded: false,
     defaultDatabaseFunctionsAdded: false,
+    defaultDatabasePredictionAdded: false,
+    defaultDatabasePredictionRenamed: false,
+    defaultDatabasePredictionArranged: false,
     legacyDefaultsRemoved: true,
     lastId: null,
     folders: [],
@@ -107,6 +124,7 @@ export function updateDefaultQuestions(state) {
   const removed = removeLegacyDefaultQuestions(state);
   const volumes = addDefaultVolumes(state);
   const links = restoreDefaultVolumeLinks(state);
+  const vol1 = state.defaultVolumesAdded && applyDefaultVol1Content(state);
   const firstTerm = addDefaultCollections(state, firstTermCollection, 'defaultFirstTermAdded');
   const archive = removeAndroidArchive(state);
   const android = addDefaultAndroid(state, fresh);
@@ -115,7 +133,47 @@ export function updateDefaultQuestions(state) {
   const functions = state.defaultDatabaseAdded && addDefaultCollections(
     state, databaseFunctionsCollection, 'defaultDatabaseFunctionsAdded', {extendFrom: defaultDatabase.length}
   );
-  return volumes || links || firstTerm || archive || android || vol7 || database || functions || removed;
+  const predictionRenamed = renameDatabasePredictionFolder(state);
+  const prediction = addDefaultCollections(state, databasePredictionCollection, 'defaultDatabasePredictionAdded');
+  const predictionArranged = state.defaultDatabasePredictionAdded && updateDatabasePredictionQuestions(state);
+  return volumes || links || vol1 || firstTerm || archive || android || vol7 || database || functions ||
+    predictionRenamed || prediction || predictionArranged || removed;
+}
+
+function renameDatabasePredictionFolder(state) {
+  if (state.defaultDatabasePredictionRenamed) return false;
+
+  const folder = state.folders.find(({id, name}) =>
+    name === 'データベースよそう問題' && (
+      id === databasePredictionFolderId ||
+      state.questions.some(item => item.folderId === id && item.id.startsWith(`${databasePredictionFolderId}-`))
+    )
+  );
+  if (folder && state.folders.some(item => item.name === databasePredictionFolderName)) return false;
+  if (folder) folder.name = databasePredictionFolderName;
+
+  state.defaultDatabasePredictionRenamed = true;
+  return true;
+}
+
+function updateDatabasePredictionQuestions(state) {
+  if (state.defaultDatabasePredictionArranged) return false;
+
+  const idPrefix = `${databasePredictionFolderId}-`;
+  for (const item of state.questions) {
+    if (item.kind !== 'question' || item.origin === 'personal' || !item.id.startsWith(idPrefix)) continue;
+    const number = /^(\d+)(?:-\d+)?$/u.exec(item.id.slice(idPrefix.length));
+    const replacement = number && defaultDatabasePrediction[Number(number[1]) - 1];
+    if (replacement) {
+      Object.assign(item, {
+        ...replacement,
+        multipleChoice: normalizeMultipleChoice(replacement.multipleChoice)
+      });
+    }
+  }
+
+  state.defaultDatabasePredictionArranged = true;
+  return true;
 }
 
 export function addDefaultVolumes(state) {
@@ -139,6 +197,27 @@ function restoreDefaultVolumeLinks(state) {
   state.defaultVolumeLinksRestored = true;
   // Older tabs use this flag to decide whether to add the former question bodies.
   state.defaultVolumeContentAdded = true;
+  return true;
+}
+
+function applyDefaultVol1Content(state) {
+  if (state.defaultVol1BackupContentAdded) return false;
+
+  const folders = new Set(state.folders.filter(folder =>
+    folder.id === 'default-vol1' || volumeName(folder.name) === 'vol1'
+  ).map(folder => folder.id));
+  for (const item of state.questions) {
+    if (!folders.has(item.folderId)) continue;
+    const content = vol1Content.get(examQuestionKey(item.source));
+    if (content && canUpgradeExamImages(item, content)) {
+      Object.assign(item, content);
+      const images = normalizeExamImages(item);
+      if (images.length) item.examImages = images;
+      else delete item.examImages;
+    }
+  }
+
+  state.defaultVol1BackupContentAdded = true;
   return true;
 }
 
@@ -444,9 +523,13 @@ export function normalizeState(data) {
     defaultVolumesAdded: data.defaultVolumesAdded === true,
     defaultVolumeContentAdded: data.defaultVolumeContentAdded === true,
     defaultVolumeLinksRestored: data.defaultVolumeLinksRestored === true,
+    defaultVol1BackupContentAdded: data.defaultVol1BackupContentAdded === true,
     defaultVol7Added: data.defaultVol7Added === true,
     defaultDatabaseAdded: data.defaultDatabaseAdded === true,
     defaultDatabaseFunctionsAdded: data.defaultDatabaseFunctionsAdded === true,
+    defaultDatabasePredictionAdded: data.defaultDatabasePredictionAdded === true,
+    defaultDatabasePredictionRenamed: data.defaultDatabasePredictionRenamed === true,
+    defaultDatabasePredictionArranged: data.defaultDatabasePredictionArranged === true,
     defaultFirstTermAdded: data.defaultFirstTermAdded === true,
     defaultAndroidVersion: [2, ANDROID_DEFAULT_VERSION].includes(data.defaultAndroidVersion) ? data.defaultAndroidVersion
       : data.defaultAndroidVersion === 1 || data.defaultAndroidAdded === true ? 1 : 0,

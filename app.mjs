@@ -12,7 +12,7 @@ import {
 import {MAX_QUESTION_FILE_BYTES, readQuestionFile} from './question-file.mjs';
 import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidates} from './batch-import.mjs';
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
-import {initializeGitHubLogin} from './github-login.mjs';
+import {initializeUsernameLogin} from './username-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs';
 import {defaultMaterials} from './default-materials.mjs';
@@ -53,9 +53,9 @@ const materialPreviewDialog = $('#material-preview');
 let state = initialState();
 let storageFailed = false;
 let account = null;
-let githubLogin = null;
-let githubLoginError = '';
-let githubLoginBusy = false;
+let usernameLogin = null;
+let usernameLoginError = '';
+let usernameLoginBusy = false;
 let ready = false;
 let viewName = 'home';
 let returnView = 'home';
@@ -122,7 +122,7 @@ function load() {
   }
   if (!state.defaultVolumesAdded || !state.defaultFirstTermAdded || !state.defaultVol7Added ||
       !state.defaultDatabaseAdded || !state.defaultDatabaseFunctionsAdded ||
-      state.defaultAndroidVersion !== ANDROID_DEFAULT_VERSION) {
+      !state.defaultDatabasePredictionAdded || state.defaultAndroidVersion !== ANDROID_DEFAULT_VERSION) {
     toast('保存上限に達しているため、初期フォルダを追加できませんでした。');
   }
   updateSaveIndicator();
@@ -940,23 +940,38 @@ ${markup(question.note)}</textarea>
 
 function dataPage() {
   const demos = state.questions.filter(question => question.demo).length;
-  const disabled = githubLoginBusy ? 'disabled' : '';
-  const accountControls = githubLogin?.uid ? `
-    <p>${account ? '問題・フォルダ・メモ・進捗をGitHubアカウントに保存します。' : 'アカウントのデータを読み込めていません。'}</p>
+  const disabled = usernameLoginBusy ? 'disabled' : '';
+  const accountControls = usernameLogin?.uid ? `
+    <p>${account ? '問題・フォルダ・メモ・進捗をアカウントに保存します。' : 'アカウントのデータを読み込めていません。'}</p>
     ${account ? '<button type="button" class="button secondary" data-action="import-browser-data">ブラウザの学習データを移す</button>' : `<button type="button" class="button secondary" data-action="reload-account" ${disabled}>学習データを読み直す</button>`}
-    <button type="button" class="button secondary" data-action="signout-github" ${disabled}>ログアウト</button>
+    <button type="button" class="button secondary" data-action="signout-account" ${disabled}>ログアウト</button>
     ${account ? `
       <button id="retry-account-save" type="button" class="button secondary" data-action="retry-account-save" ${account.status === 'error' ? '' : 'hidden'}>保存を再試行</button>
       <button id="reload-account" type="button" class="button secondary" data-action="reload-account" ${account.status === 'conflict' ? '' : 'hidden'}>学習データを読み直す</button>` : ''}`
-    : `<p>GitHubでログインすると、別の端末でも自分の学習データを開けます。</p>
-      <button type="button" class="button primary" data-action="signin-github" ${!githubLogin || githubLoginBusy ? 'disabled' : ''}>GitHubでログイン</button>`;
+    : usernameLogin ? `
+      <p>ユーザー名を登録すると、別の端末でも自分の学習データを開けます。</p>
+      <form id="account-login-form" class="account-login-form">
+        <label for="account-username">ユーザー名</label>
+        <input id="account-username" name="username" autocomplete="username" required maxlength="32"
+          pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{2,31}" aria-describedby="account-name-help"
+          autocapitalize="none" spellcheck="false" ${disabled}>
+        <small id="account-name-help">半角英数字で始め、半角英数字・ハイフン・アンダースコアで3〜32文字</small>
+        <label for="account-password">パスワード</label>
+        <input id="account-password" name="password" type="password" autocomplete="current-password"
+          required minlength="8" maxlength="128" aria-describedby="account-password-help" ${disabled}>
+        <small id="account-password-help">8文字以上。登録したパスワードは控えておいてください。</small>
+        <div class="backup-actions">
+          <button type="submit" class="button primary" value="signin" ${disabled}>ログイン</button>
+          <button type="submit" class="button secondary" value="register" ${disabled}>新規登録</button>
+        </div>
+      </form>` : '';
   return `
-    <div class="intro"><div><h1 tabindex="-1">データ管理</h1><p>${account ? '学習データはGitHubアカウントに自動保存されます。' : '学習データはこのブラウザに自動保存されます。'}</p></div></div>
+    <div class="intro"><div><h1 tabindex="-1">データ管理</h1><p>${account ? '学習データはアカウントに自動保存されます。' : '学習データはこのブラウザに自動保存されます。'}</p></div></div>
     <div class="data-panels">
       <section class="panel">
-        <h2>GitHubアカウント</h2>
+        <h2>試験ノートのアカウント</h2>
         ${accountControls}
-        ${githubLoginError ? `<p class="form-message error" role="status">${markup(githubLoginError)}</p>` : ''}
+        ${usernameLoginError ? `<p class="form-message error" role="status">${markup(usernameLoginError)}</p>` : ''}
       </section>
       <section class="panel">
         <h2>バックアップ</h2>
@@ -1903,33 +1918,40 @@ async function importBrowserData() {
   toast(saved ? 'ブラウザのデータをアカウントに保存しました。' : 'データを読み込みました。データ管理で保存を確認してください。');
 }
 
-async function changeGitHubLogin(signingIn) {
-  if (!githubLogin || githubLoginBusy || backupBusy || materialOperation) return;
-  githubLoginBusy = true;
-  githubLoginError = '';
+async function changeUsernameLogin(action, username = '', password = '') {
+  if (!usernameLogin || usernameLoginBusy || backupBusy || materialOperation) return;
+  usernameLoginBusy = true;
+  usernameLoginError = '';
   render();
   try {
     if (account?.hasUnsavedChanges && !(await account.flush())) {
       throw new Error('学習データの保存を確認してからアカウントを切り替えてください。');
     }
-    if (signingIn) await githubLogin.signIn();
-    else await githubLogin.signOut();
+    if (action === 'register') await usernameLogin.register(username, password);
+    else if (action === 'signin') await usernameLogin.signIn(username, password);
+    else await usernameLogin.signOut();
     window.location.reload();
   } catch (error) {
-    if (error.code === 'auth/operation-not-supported-in-this-environment') {
-      githubLoginError = 'ChromeやSafariで試験ノートを開いて、GitHubでログインしてください。';
-    } else if (error.code === 'auth/popup-blocked') {
-      githubLoginError = 'ブラウザでポップアップを許可して、もう一度お試しください。';
-    } else if (error.code === 'auth/unauthorized-domain') {
-      githubLoginError = 'このサイトでGitHubログインを使うには、Firebaseの承認済みドメインにサイトを追加してください。';
-    } else if (error.code === 'auth/operation-not-allowed') {
-      githubLoginError = 'FirebaseでGitHubログインを有効にしてください。';
-    } else if (error.code !== 'auth/popup-closed-by-user') {
-      githubLoginError = error.code ? 'GitHubログインを完了できませんでした。' : error.message;
-    }
+    const messages = {
+      'auth/invalid-credential': 'ユーザー名かパスワードを確認してください。',
+      'auth/user-not-found': 'ユーザー名かパスワードを確認してください。',
+      'auth/wrong-password': 'ユーザー名かパスワードを確認してください。',
+      'auth/email-already-in-use': 'そのユーザー名は使用されています。',
+      'auth/weak-password': 'パスワードを8文字以上にしてください。',
+      'auth/password-does-not-meet-requirements': '別のパスワードを試してください。',
+      'auth/too-many-requests': '少し時間をおいてから、もう一度お試しください。',
+      'auth/network-request-failed': '通信を確認して、もう一度お試しください。',
+      'auth/operation-not-allowed': 'アカウント登録の設定が完了していません。',
+    };
+    usernameLoginError = error.code ? (messages[error.code] || 'アカウントの操作を完了できませんでした。') : error.message;
   } finally {
-    githubLoginBusy = false;
+    usernameLoginBusy = false;
     render();
+    const nameField = $('#account-username');
+    if (nameField && usernameLoginError) {
+      nameField.value = username;
+      nameField.focus();
+    }
   }
 }
 
@@ -2049,8 +2071,7 @@ document.addEventListener('click', event => {
     case 'backup-json': exportLearningBackup(); break;
     case 'restore': $('#backup-file')?.click(); break;
     case 'import-browser-data': importBrowserData(); break;
-    case 'signin-github': changeGitHubLogin(true); break;
-    case 'signout-github': changeGitHubLogin(false); break;
+    case 'signout-account': changeUsernameLogin('signout'); break;
     case 'retry-account-save': account?.flush(); break;
     case 'reload-account':
       if (!account || window.confirm('未保存の変更をクリアして、アカウントの学習データを読み直しますか？')) {
@@ -2138,6 +2159,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 dialog.addEventListener('cancel', abortImport);
+view.addEventListener('submit', event => {
+  if (event.target.id !== 'account-login-form') return;
+  event.preventDefault();
+  const fields = new FormData(event.target);
+  changeUsernameLogin(event.submitter?.value || 'signin', fields.get('username'), fields.get('password'));
+});
 importForm.addEventListener('submit', submitImport);
 importForm.addEventListener('change', event => {
   const target = event.target;
@@ -2159,12 +2186,12 @@ materialPreviewDialog.addEventListener('click', event => {
 load();
 if (firebaseSettings) {
   try {
-    githubLogin = await initializeGitHubLogin(firebaseSettings);
-    const key = githubLogin.uid;
-    githubLogin.onUserChanged(uid => {
-      if (uid !== key && !githubLoginBusy) window.location.reload();
+    usernameLogin = await initializeUsernameLogin(firebaseSettings);
+    const key = usernameLogin.uid;
+    usernameLogin.onUserChanged(uid => {
+      if (uid !== key && !usernameLoginBusy) window.location.reload();
     });
-    const signedIn = await readStudyAccount(githubLogin);
+    const signedIn = await readStudyAccount(usernameLogin);
     if (signedIn) {
       state = signedIn.state ? normalizeState(signedIn.state) : initialState();
       const updated = updateDefaultQuestions(state);
@@ -2173,10 +2200,10 @@ if (firebaseSettings) {
       if (signedIn.state && updated) account.queue();
     }
   } catch {
-    githubLoginError = 'GitHubの設定や通信を確認して、ページを開き直してください。';
+    usernameLoginError = 'アカウントに接続できません。通信を確認して、ページを開き直してください。';
   }
 } else {
-  githubLoginError = 'GitHubログインは準備中です。現在はこのブラウザに学習データを保存できます。';
+  usernameLoginError = 'アカウント登録は設定中です。学習データはこのブラウザに保存できます。';
 }
 ready = true;
 updateSaveIndicator();

@@ -354,6 +354,9 @@ textarea { resize: vertical; display: block; }
 .data-panels p { color: var(--muted); font-size: .9rem; line-height: 1.65; }
 .data-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .data-panels .button { margin-top: 13px; margin-right: 5px; }
+.account-login-form { display: grid; gap: 6px; max-width: 26rem; margin-top: 12px; }
+.account-login-form label { font-weight: 650; }
+.account-login-form small { color: var(--muted); margin-bottom: 5px; }
 .folder-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .folder-tile {
   display: flex; align-items: center;
