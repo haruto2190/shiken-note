@@ -1,4 +1,4 @@
-import {defaultStudyData} from './default-study-data.mjs';
+import {defaultStudyData} from './default-study-data.mjs?v=20261202-default-order';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
 import {defaultFirstTerm} from './default-first-term.mjs';
 import {defaultAndroid} from './default-android.mjs';
@@ -52,6 +52,15 @@ const legacyExamples = [
   ['science-2', '理科', '光の反射と入射角', '平面鏡に光が入射角35°で当たりました。反射角は何度ですか。', '反射の法則により入射角と反射角は等しいので、35°です。', 'new'],
   ['math-4', '数学', '確率の求め方', 'さいころを1回投げたとき、偶数の目が出る確率を求めなさい。', '偶数の目は2、4、6の3通り。3 ÷ 6 = 1/2。', 'new']
 ];
+
+const defaultFolderPositions = new Map(defaultStudyData.folders.map(({name}, index) => [name, index]));
+
+export function foldersInDisplayOrder({folders, customFolderOrder}) {
+  if (customFolderOrder) return [...folders];
+
+  const position = ({name}) => defaultFolderPositions.get(name) ?? defaultFolderPositions.size;
+  return [...folders].sort((a, b) => position(a) - position(b) || a.name.localeCompare(b.name, 'ja'));
+}
 
 export function initialState() {
   // Fresh installations start from the prepared catalog. Older saved states

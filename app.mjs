@@ -1,9 +1,9 @@
 import {
   STORAGE_KEY, MAX_QUESTIONS, MAX_FOLDERS, CHOICE_LABELS, ANDROID_DEFAULT_VERSION,
-  initialState, normalizeState, normalizeMultipleChoice,
+  initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261202-folder-order';
+} from './model.mjs?v=20261202-default-order';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs';
 import {defaultMaterials} from './default-materials.mjs';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261202-folder-order';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261202-default-order';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -174,8 +174,7 @@ function folderName(id) {
 }
 
 function orderedFolders(current = state) {
-  const folders = [...current.folders];
-  return current.customFolderOrder ? folders : folders.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  return foldersInDisplayOrder(current);
 }
 
 function toggleFolderSorting() {

@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261202-folder-order';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261202-default-order';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs';
 
 const maxStudySize = 12 * 1024 * 1024;

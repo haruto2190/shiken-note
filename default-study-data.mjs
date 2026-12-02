@@ -25,20 +25,8 @@ export const defaultStudyData = {
       "name": "vol6"
     },
     {
-      "id": "default-android",
-      "name": "android"
-    },
-    {
       "id": "default-vol7",
       "name": "vol7"
-    },
-    {
-      "id": "default-database",
-      "name": "データベース"
-    },
-    {
-      "id": "default-database-prediction",
-      "name": "データベース予想問題"
     },
     {
       "id": "990adf34-610d-4a85-909d-1dd75785658b",
@@ -61,16 +49,12 @@ export const defaultStudyData = {
       "name": "前期vol.5"
     },
     {
-      "id": "1d1c6209-1bd6-4485-87a9-05395ef872a2",
-      "name": "前期vol.6"
-    },
-    {
-      "id": "da001107-3187-4b8e-82fc-2133c95a4538",
-      "name": "前期確認問題vol1~vol5"
-    },
-    {
       "id": "9f0cb132-cb67-4e7d-9a40-3a4ff80d1a4b",
       "name": "前期vol.5,6"
+    },
+    {
+      "id": "1d1c6209-1bd6-4485-87a9-05395ef872a2",
+      "name": "前期vol.6"
     },
     {
       "id": "7fd85b91-4c64-4967-82d7-8feeb3013a55",
@@ -87,6 +71,22 @@ export const defaultStudyData = {
     {
       "id": "3533182d-6485-4c7e-bd5b-72ddbad627ba",
       "name": "前期vol.13"
+    },
+    {
+      "id": "da001107-3187-4b8e-82fc-2133c95a4538",
+      "name": "前期確認問題vol1~vol5"
+    },
+    {
+      "id": "default-android",
+      "name": "android"
+    },
+    {
+      "id": "default-database",
+      "name": "データベース"
+    },
+    {
+      "id": "default-database-prediction",
+      "name": "データベース予想問題"
     }
   ],
   "questions": [
