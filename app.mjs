@@ -6,7 +6,7 @@ import {
 } from './model.mjs';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
-  examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey, canUpgradeExamImages,
+  examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
   examQuizFromText, examQuestionNeedsPage
 } from './exam-import.mjs';
 import {MAX_QUESTION_FILE_BYTES, readQuestionFile} from './question-file.mjs';
@@ -1442,17 +1442,7 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
       if (newFolder) current.folders.push(newFolder);
       return {added: 1, edited: true};
     }
-    const key = item => {
-      if (!item.question) return JSON.stringify(['link', item.folderId, item.source]);
-      const text = ['question', item.subject, item.question.trim().normalize('NFKC')];
-      if (item.multipleChoice) text.push(item.multipleChoice.choices.map(choice => choice.normalize('NFKC')));
-      if (item.examImages?.length) text.push(item.folderId, examQuestionKey(item.source));
-      return JSON.stringify(text);
-    };
-    const known = new Set(current.questions.map(key));
-    let duplicates = 0;
     let skipped = 0;
-    let updated = 0;
     const created = [];
     const openedAt = kind === 'site' ? new Date().toISOString() : null;
     for (const {title, question, answer, source: specificSource, multipleChoice, examImages} of items) {
@@ -1461,32 +1451,11 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
         ...(multipleChoice ? {multipleChoice} : {})
       };
       const images = normalizeExamImages({...entry, examImages});
-      if (images.length) {
-        entry.examImages = images;
-        const sourceKey = examQuestionKey(entry.source);
-        const existing = sourceKey && current.questions.find(item => item.kind === 'question' &&
-          item.folderId === targetFolderId && examQuestionKey(item.source) === sourceKey);
-        if (existing) {
-          if (!canUpgradeExamImages(existing, entry)) {
-            duplicates++;
-            continue;
-          }
-          Object.assign(existing, {question, answer, examImages: images});
-          known.add(key(existing));
-          updated++;
-          continue;
-        }
-      }
-      const identity = key(entry);
-      if (known.has(identity)) {
-        duplicates++;
-        continue;
-      }
+      if (images.length) entry.examImages = images;
       if (current.questions.length + created.length >= MAX_QUESTIONS) {
         skipped++;
         continue;
       }
-      known.add(identity);
       created.push({
         ...entry, id: crypto.randomUUID(), origin: 'personal',
         history: [], note: '', draft: '', demo: false, starred: false, completed: false, openedAt, sourceOpenedAt: openedAt
@@ -1497,14 +1466,13 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
       current.questions.unshift(...created);
       if (kind === 'site') current.lastId = created[0].id;
     }
-    return {added: created.length, updated, duplicates, skipped, targetFolderId};
+    return {added: created.length, skipped, targetFolderId};
   });
   if (result.error) return importMessage(result.error, true);
-  if (!result.added && !result.updated) {
-    const duplicate = items.every(item => !item.question)
-      ? `${selection ? 'このフォルダ' : '問題一覧'}に同じリンクが登録されています。`
-      : '同じ科目に同じ問題が登録されています。';
-    return importMessage(result.skipped ? '保存できる問題とサイトは合わせて最大1,000件です。' : duplicate, true);
+  if (!result.added) {
+    return importMessage(result.skipped
+      ? '保存できる問題とサイトは合わせて最大1,000件です。'
+      : '追加する問題が見つかりませんでした。', true);
   }
   closeImport();
   if (result.edited) {
@@ -1527,8 +1495,6 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
   }
   toast([
     result.added ? `${result.added}問を追加しました。` : '',
-    result.updated ? `${result.updated}問に画像付きの内容を追加しました。` : '',
-    result.duplicates ? `重複 ${result.duplicates}問を省きました。` : '',
     result.skipped ? `上限により ${result.skipped}問は追加できませんでした。` : ''
   ].filter(Boolean).join(' '));
 }
