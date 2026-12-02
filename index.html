@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f9fc">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="問題を取り込み、苦手な問題の解き直しと学習メモを管理する試験対策アプリ。">
+  <meta name="apple-mobile-web-app-title" content="試験ノート">
+  <title>試験ノート｜試験対策</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="./app-icon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./app-icon-180.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">本文へ移動</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="メインメニュー">
+      <button class="brand" type="button" data-view="home">
+        <span class="brand-icon icon" aria-hidden="true">auto_stories</span>
+        <span>試験ノート<small>試験対策</small></span>
+      </button>
+      <nav aria-label="学習メニュー">
+        <button type="button" data-view="home"><span class="icon" aria-hidden="true">home</span><span>ダッシュボード</span></button>
+        <button type="button" data-view="all"><span class="icon" aria-hidden="true">book</span><span>問題一覧</span></button>
+        <button type="button" data-view="weak"><span class="icon" aria-hidden="true">star</span><span>苦手な問題</span><span id="weak-badge" class="nav-count"></span></button>
+        <button type="button" data-view="done"><span class="icon" aria-hidden="true">check_circle</span><span>できた問題</span></button>
+        <button type="button" data-view="folders"><span class="icon" aria-hidden="true">folder</span><span>フォルダ</span></button>
+        <button type="button" data-view="materials"><span class="icon" aria-hidden="true">book</span><span>資料</span></button>
+      </nav>
+      <div class="sidebar-footer">
+        <button type="button" class="data-button" data-view="data"><span class="icon" aria-hidden="true">folder</span> データ管理</button>
+        <p class="save-indicator"><span class="icon" aria-hidden="true">cloud_done</span><span id="save-text">このブラウザに自動保存</span></p>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <header class="topbar">
+        <span class="topbar-title" id="breadcrumb">ダッシュボード</span>
+        <div class="topbar-actions">
+          <button type="button" class="button secondary theme-toggle" id="theme-toggle" aria-pressed="false" hidden>ダークモード</button>
+          <button type="button" class="button secondary" data-action="add-site"><span class="icon" aria-hidden="true">link</span>サイトを追加</button>
+          <button type="button" class="button primary" data-action="import"><span class="icon" aria-hidden="true">add</span>問題を追加</button>
+        </div>
+      </header>
+      <p id="save-error" class="save-error" role="alert" hidden>ブラウザに保存できません。データ管理からバックアップを書き出してください。</p>
+      <div id="view"></div>
+    </main>
+  </div>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <div><h2 id="import-title">問題を追加</h2><p>ウェブページから抽出するか、自分で入力できます。</p></div>
+        <button type="button" class="icon-button" data-action="close-import" aria-label="閉じる"><span class="icon" aria-hidden="true">close</span></button>
+      </div>
+      <div class="method-tabs" role="group" aria-label="取り込み方法">
+        <button type="button" data-method="url"><span class="icon" aria-hidden="true">link</span>URL</button>
+        <button type="button" data-method="paste"><span class="icon" aria-hidden="true">content_copy</span>貼り付け</button>
+        <button type="button" data-method="manual"><span class="icon" aria-hidden="true">edit</span>手入力</button>
+        <button type="button" data-method="file"><span class="icon" aria-hidden="true">upload</span>ファイル</button>
+      </div>
+      <form id="import-form">
+        <div id="method-url">
+          <label for="source-url">問題ページのURL（1行に1つ）</label>
+          <textarea id="source-url" rows="4" maxlength="102449" inputmode="url" spellcheck="false"
+            placeholder="https://example.com/questions/1&#10;https://example.com/questions/2"></textarea>
+          <a id="preview-source" class="detail-source" target="_blank" rel="noopener noreferrer" hidden>
+            <span class="icon" aria-hidden="true">open_in_new</span>元サイトを開く
+          </a>
+          <p class="field-help">最大50件のURLをまとめて確認できます。基本情報・ITパスポートの過去問は、元サイトへのリンクや本文の貼り付けで追加できます。</p>
+        </div>
+        <div id="method-paste" hidden>
+          <label for="source-text">コピーしたページ本文</label>
+          <textarea id="source-text" rows="6" maxlength="120000" placeholder="問1. 問題文&#10;解答：答え&#10;&#10;問2. 次の問題文"></textarea>
+          <p class="field-help">「問1」「Q1」「1.」などで始まる問題を分けて抽出します。</p>
+          <label for="paste-url">出典URL（任意）</label>
+          <input id="paste-url" type="url" placeholder="https://example.com/questions" maxlength="2048">
+        </div>
+        <div id="method-manual" hidden>
+          <label for="manual-title">問題名</label>
+          <input id="manual-title" maxlength="100" placeholder="例　一次方程式">
+          <label for="manual-format">問題形式</label>
+          <select id="manual-format">
+            <option value="text">記述・リンク</option>
+            <option value="multiple">4択</option>
+          </select>
+          <label for="manual-question">問題文</label>
+          <textarea id="manual-question" rows="3" maxlength="12000"></textarea>
+          <p id="manual-exam-image-help" class="field-help" hidden>「［画像1］」などの印がある場所に画像が表示されます。</p>
+          <fieldset id="manual-choices" class="manual-choices" hidden disabled>
+            <legend>選択肢</legend>
+            <label for="manual-choice-a">ア</label>
+            <textarea id="manual-choice-a" data-manual-choice rows="1" maxlength="1600"></textarea>
+            <label for="manual-choice-i">イ</label>
+            <textarea id="manual-choice-i" data-manual-choice rows="1" maxlength="1600"></textarea>
+            <label for="manual-choice-u">ウ</label>
+            <textarea id="manual-choice-u" data-manual-choice rows="1" maxlength="1600"></textarea>
+            <label for="manual-choice-e">エ</label>
+            <textarea id="manual-choice-e" data-manual-choice rows="1" maxlength="1600"></textarea>
+            <label for="manual-correct">正解</label>
+            <select id="manual-correct">
+              <option value="">選択してください</option>
+              <option value="0">ア</option>
+              <option value="1">イ</option>
+              <option value="2">ウ</option>
+              <option value="3">エ</option>
+            </select>
+          </fieldset>
+          <label id="manual-answer-label" for="manual-answer">解答・解説（任意）</label>
+          <textarea id="manual-answer" rows="2" maxlength="12000"></textarea>
+          <label for="manual-url">出典URL（任意）</label>
+          <input id="manual-url" type="url" maxlength="2048" placeholder="https://example.com/questions">
+        </div>
+        <div id="method-file" hidden>
+          <label for="question-import-file">4択の問題ファイル</label>
+          <input id="question-import-file" type="file" accept=".html,.htm,.json,text/html,application/json">
+          <p class="field-help">Androidプログラミング1の練習問題HTML、または試験ノート用の4択JSONを選べます。</p>
+        </div>
+        <div id="method-site" hidden>
+          <label for="site-title">サイトの名前</label>
+          <input id="site-title" maxlength="100" placeholder="例　数学の練習サイト">
+          <label for="site-url">サイトのURL</label>
+          <input id="site-url" type="url" maxlength="2048" placeholder="https://example.com">
+        </div>
+        <div id="import-preview" hidden></div>
+        <div id="subject-field" hidden>
+          <label for="import-subject">科目</label>
+          <input id="import-subject" list="known-subjects" maxlength="32" placeholder="例　数学">
+          <datalist id="known-subjects"></datalist>
+        </div>
+        <div id="folder-field" hidden>
+          <label for="import-folder">保存先</label>
+          <select id="import-folder"></select>
+          <div id="new-folder-field" hidden>
+            <label for="import-folder-name">新しいフォルダの名前</label>
+            <input id="import-folder-name" maxlength="40" placeholder="例　試験対策">
+          </div>
+        </div>
+        <div id="import-message" class="form-message" role="status" hidden></div>
+        <div class="dialog-actions">
+          <button class="button secondary" type="button" data-action="close-import">キャンセル</button>
+          <button class="button primary" id="import-submit" type="submit">問題を抽出</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="folder-dialog" aria-labelledby="folder-dialog-title">
+    <form id="folder-form" class="dialog-inner">
+      <div class="dialog-header">
+        <h2 id="folder-dialog-title">フォルダを作成</h2>
+        <button type="button" class="icon-button" data-action="close-folder" aria-label="閉じる"><span class="icon" aria-hidden="true">close</span></button>
+      </div>
+      <label for="folder-name">フォルダの名前</label>
+      <input id="folder-name" maxlength="40" required placeholder="例　試験対策">
+      <p id="folder-message" class="form-message error" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary" data-action="close-folder">キャンセル</button>
+        <button type="submit" class="button primary" id="folder-submit">作成</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="management-dialog" aria-labelledby="management-title" aria-describedby="management-description">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <div class="management-heading">
+          <h2 id="management-title">項目を管理</h2>
+          <p id="management-description"></p>
+        </div>
+        <button type="button" class="icon-button" data-action="close-management" aria-label="閉じる"><span class="icon" aria-hidden="true">close</span></button>
+      </div>
+      <div id="management-options" class="dialog-actions">
+        <button type="button" class="button secondary" data-action="management-notes"><span class="icon" aria-hidden="true">note_alt</span>メモ・履歴</button>
+        <button type="button" class="button secondary" data-action="management-edit"><span class="icon" aria-hidden="true">edit</span>編集</button>
+        <button type="button" class="button danger" data-action="management-delete"><span class="icon" aria-hidden="true">delete</span>削除</button>
+      </div>
+      <div id="management-confirmation" class="dialog-actions" hidden>
+        <button type="button" class="button secondary" data-action="close-management">キャンセル</button>
+        <button type="button" class="button danger" data-action="confirm-delete">削除する</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="material-preview" aria-labelledby="material-preview-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h2 id="material-preview-title">資料</h2>
+        <form method="dialog">
+          <button type="submit" class="icon-button" aria-label="閉じる" autofocus><span class="icon" aria-hidden="true">close</span></button>
+        </form>
+      </div>
+      <p id="material-preview-status" class="field-help" role="status"></p>
+      <div id="material-preview-content"></div>
+      <div class="dialog-actions">
+        <a class="button secondary" id="material-preview-external" target="_blank" rel="noopener noreferrer" hidden>別タブで開く</a>
+        <a class="button secondary" id="material-preview-download" hidden>ダウンロード</a>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>
