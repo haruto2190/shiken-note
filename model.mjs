@@ -1,3 +1,4 @@
+import {defaultStudyData} from './default-study-data.mjs';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
 import {defaultFirstTerm} from './default-first-term.mjs';
 import {defaultAndroid} from './default-android.mjs';
@@ -53,26 +54,27 @@ const legacyExamples = [
 ];
 
 export function initialState() {
-  return {
+  // Fresh installations start from the prepared catalog. Older saved states
+  // still use their original migration flags when loaded from a backup or account.
+  return normalizeState({
     version: 1,
-    defaultVolumesAdded: false,
-    defaultVolumeContentAdded: false,
-    defaultVolumeLinksRestored: false,
-    defaultVol1BackupContentAdded: false,
-    defaultVol7Added: false,
-    defaultFirstTermAdded: false,
-    defaultAndroidVersion: 0,
-    androidArchiveRemoved: false,
-    defaultDatabaseAdded: false,
-    defaultDatabaseFunctionsAdded: false,
-    defaultDatabasePredictionAdded: false,
-    defaultDatabasePredictionRenamed: false,
-    defaultDatabasePredictionArranged: false,
+    defaultVolumesAdded: true,
+    defaultVolumeContentAdded: true,
+    defaultVolumeLinksRestored: true,
+    defaultVol1BackupContentAdded: true,
+    defaultVol7Added: true,
+    defaultFirstTermAdded: true,
+    defaultAndroidVersion: ANDROID_DEFAULT_VERSION,
+    androidArchiveRemoved: true,
+    defaultDatabaseAdded: true,
+    defaultDatabaseFunctionsAdded: true,
+    defaultDatabasePredictionAdded: true,
+    defaultDatabasePredictionRenamed: true,
+    defaultDatabasePredictionArranged: true,
     legacyDefaultsRemoved: true,
-    lastId: null,
-    folders: [],
-    questions: []
-  };
+    folders: defaultStudyData.folders,
+    questions: defaultStudyData.questions.map(item => ({...item, origin: 'default'}))
+  });
 }
 
 function volumeName(name) {
