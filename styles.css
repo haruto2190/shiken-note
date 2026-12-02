@@ -355,6 +355,9 @@ textarea { resize: vertical; display: block; }
 .data-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .data-panels .button { margin-top: 13px; margin-right: 5px; }
 .folder-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
+.folder-grid-sorting { grid-template-columns: minmax(0, 1fr); }
+.folder-order-controls { flex-shrink: 0; display: flex; gap: 6px; padding-inline-end: 10px; }
+.folder-order-controls .button { min-height: 44px; padding-inline: .55rem; white-space: nowrap; }
 .folder-tile {
   display: flex; align-items: center;
   border: 1px solid var(--line); border-radius: 12px; background: var(--surface);

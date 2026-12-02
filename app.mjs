@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261202-catalog';
+} from './model.mjs?v=20261202-folder-order';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs';
 import {defaultMaterials} from './default-materials.mjs';
-import {learningBackup, createBackup, readBackup} from './backup.mjs';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261202-folder-order';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -59,6 +59,7 @@ let googleLoginError = '';
 let googleLoginBusy = false;
 let ready = false;
 let viewName = 'home';
+let sortingFolders = false;
 let returnView = 'home';
 let folderId = null;
 let activeId = null;
@@ -172,8 +173,37 @@ function folderName(id) {
   return state.folders.find(item => item.id === id)?.name || 'フォルダ一覧';
 }
 
-function orderedFolders() {
-  return [...state.folders].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+function orderedFolders(current = state) {
+  const folders = [...current.folders];
+  return current.customFolderOrder ? folders : folders.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+}
+
+function toggleFolderSorting() {
+  if (viewName !== 'folders') return;
+  sortingFolders = !sortingFolders;
+  render();
+  $('[data-action="sort-folders"]', view)?.focus({preventScroll: true});
+}
+
+function moveFolderPosition(id, direction) {
+  if (viewName !== 'folders' || !sortingFolders || (direction !== -1 && direction !== 1)) return;
+  const moved = change(current => {
+    const folders = orderedFolders(current);
+    const position = folders.findIndex(folder => folder.id === id);
+    const sibling = position + direction;
+    if (position < 0 || sibling < 0 || sibling >= folders.length) return false;
+
+    [folders[position], folders[sibling]] = [folders[sibling], folders[position]];
+    current.folders = folders;
+    current.customFolderOrder = true;
+    return true;
+  });
+  if (!moved) return;
+  render();
+  const buttons = $$('[data-action="move-folder-position"]', view)
+    .filter(button => button.dataset.id === id && !button.disabled);
+  (buttons.find(button => Number(button.dataset.direction) === direction) || buttons[0])
+    ?.focus({preventScroll: true});
 }
 
 function counts(questions = state.questions) {
@@ -205,6 +235,7 @@ function go(name, nextFolderId = null, listFilters = {}) {
     return go('materials');
   }
   resetExamPractice();
+  if (name !== 'folders') sortingFolders = false;
   viewName = name;
   folderId = nextFolderId;
   practiceOrder = [];
@@ -532,23 +563,30 @@ function foldersPage() {
   const folders = orderedFolders();
   const totals = new Map();
   for (const item of state.questions) totals.set(item.folderId, (totals.get(item.folderId) || 0) + 1);
-  const cards = folders.map(({id, name}) => `<li class="folder-tile">
+  const cards = folders.map(({id, name}, index) => `<li class="folder-tile">
     <button type="button" class="folder-card" data-action="open-folder" data-id="${markup(id)}">
       ${icon('folder', 'stat-icon')}<span><strong>${markup(name)}</strong><small>${totals.get(id) || 0} 件</small></span>
     </button>
-    <button type="button" class="button danger folder-delete-button"
+    ${sortingFolders ? `<div class="folder-order-controls">
+      <button type="button" class="button secondary" data-action="move-folder-position" data-id="${markup(id)}" data-direction="-1"
+        aria-label="${markup(name)}を上へ移動" ${index === 0 ? 'disabled' : ''}>上へ</button>
+      <button type="button" class="button secondary" data-action="move-folder-position" data-id="${markup(id)}" data-direction="1"
+        aria-label="${markup(name)}を下へ移動" ${index === folders.length - 1 ? 'disabled' : ''}>下へ</button>
+    </div>` : `<button type="button" class="button danger folder-delete-button"
       data-action="delete-folder" data-id="${markup(id)}" aria-haspopup="dialog"
-      aria-label="${markup(name)}を削除">削除</button>
+      aria-label="${markup(name)}を削除">削除</button>`}
   </li>`).join('');
   return `
     <div class="intro">
       <div><h1 tabindex="-1">フォルダ</h1><p>名前を付けたフォルダに、問題やサイトをまとめられます。</p></div>
       <div class="folder-actions">
+        ${folders.length > 1 || sortingFolders ? `<button type="button" class="button secondary" data-action="sort-folders"
+          aria-pressed="${sortingFolders}">${sortingFolders ? '完了' : '並び替え'}</button>` : ''}
         <button type="button" class="button secondary" data-view="materials">${icon('book')}資料を開く</button>
         <button type="button" class="button primary" data-action="new-folder">${icon('add')}フォルダを作成</button>
       </div>
     </div>
-    ${cards ? `<ul class="folder-grid">${cards}</ul>` : '<p class="empty">フォルダはまだありません。</p>'}`;
+    ${cards ? `<ul class="folder-grid${sortingFolders ? ' folder-grid-sorting' : ''}">${cards}</ul>` : '<p class="empty">フォルダはまだありません。</p>'}`;
 }
 
 function materialsPage() {
@@ -2023,6 +2061,8 @@ document.addEventListener('click', event => {
       deleteMaterials($$('[data-select-material]:checked', view).map(input => input.value));
       break;
     case 'new-folder': openFolderDialog(); break;
+    case 'sort-folders': toggleFolderSorting(); break;
+    case 'move-folder-position': moveFolderPosition(id, Number(button.dataset.direction)); break;
     case 'rename-folder': openFolderDialog(folderId); break;
     case 'delete-folder': openManagement('folder', id ?? folderId, true); break;
     case 'close-folder': folderDialog.close(); break;

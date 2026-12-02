@@ -58,6 +58,7 @@ export function initialState() {
   // still use their original migration flags when loaded from a backup or account.
   return normalizeState({
     version: 1,
+    customFolderOrder: false,
     decemberCatalogApplied: true,
     defaultVolumesAdded: true,
     defaultVolumeContentAdded: true,
@@ -623,6 +624,7 @@ export function normalizeState(data) {
   return {
     version: 1,
     decemberCatalogApplied: data.decemberCatalogApplied === true,
+    customFolderOrder: data.customFolderOrder === true,
     defaultVolumesAdded: data.defaultVolumesAdded === true,
     defaultVolumeContentAdded: data.defaultVolumeContentAdded === true,
     defaultVolumeLinksRestored: data.defaultVolumeLinksRestored === true,
