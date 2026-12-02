@@ -4,8 +4,8 @@
     ".write": false,
     "studyAccounts": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'password'",
-        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'password' && newData.exists()",
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && newData.exists()",
         ".validate": "newData.hasChildren(['revision', 'data'])",
         "revision": {
           ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{36}$/)"

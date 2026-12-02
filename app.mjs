@@ -12,7 +12,7 @@ import {
 import {MAX_QUESTION_FILE_BYTES, readQuestionFile} from './question-file.mjs';
 import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidates} from './batch-import.mjs';
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
-import {initializeUsernameLogin} from './username-login.mjs';
+import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs';
 import {defaultMaterials} from './default-materials.mjs';
@@ -53,9 +53,9 @@ const materialPreviewDialog = $('#material-preview');
 let state = initialState();
 let storageFailed = false;
 let account = null;
-let usernameLogin = null;
-let usernameLoginError = '';
-let usernameLoginBusy = false;
+let googleLogin = null;
+let googleLoginError = '';
+let googleLoginBusy = false;
 let ready = false;
 let viewName = 'home';
 let returnView = 'home';
@@ -940,38 +940,24 @@ ${markup(question.note)}</textarea>
 
 function dataPage() {
   const demos = state.questions.filter(question => question.demo).length;
-  const disabled = usernameLoginBusy ? 'disabled' : '';
-  const accountControls = usernameLogin?.uid ? `
+  const disabled = googleLoginBusy ? 'disabled' : '';
+  const accountControls = googleLogin?.uid ? `
     <p>${account ? '問題・フォルダ・メモ・進捗をアカウントに保存します。' : 'アカウントのデータを読み込めていません。'}</p>
     ${account ? '<button type="button" class="button secondary" data-action="import-browser-data">ブラウザの学習データを移す</button>' : `<button type="button" class="button secondary" data-action="reload-account" ${disabled}>学習データを読み直す</button>`}
     <button type="button" class="button secondary" data-action="signout-account" ${disabled}>ログアウト</button>
     ${account ? `
       <button id="retry-account-save" type="button" class="button secondary" data-action="retry-account-save" ${account.status === 'error' ? '' : 'hidden'}>保存を再試行</button>
       <button id="reload-account" type="button" class="button secondary" data-action="reload-account" ${account.status === 'conflict' ? '' : 'hidden'}>学習データを読み直す</button>` : ''}`
-    : usernameLogin ? `
-      <p>ユーザー名を登録すると、別の端末でも自分の学習データを開けます。</p>
-      <form id="account-login-form" class="account-login-form">
-        <label for="account-username">ユーザー名</label>
-        <input id="account-username" name="username" autocomplete="username" required maxlength="32"
-          pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{2,31}" aria-describedby="account-name-help"
-          autocapitalize="none" spellcheck="false" ${disabled}>
-        <small id="account-name-help">半角英数字で始め、半角英数字・ハイフン・アンダースコアで3〜32文字</small>
-        <label for="account-password">パスワード</label>
-        <input id="account-password" name="password" type="password" autocomplete="current-password"
-          required minlength="8" maxlength="128" aria-describedby="account-password-help" ${disabled}>
-        <small id="account-password-help">8文字以上。登録したパスワードは控えておいてください。</small>
-        <div class="backup-actions">
-          <button type="submit" class="button primary" value="signin" ${disabled}>ログイン</button>
-          <button type="submit" class="button secondary" value="register" ${disabled}>新規登録</button>
-        </div>
-      </form>` : '';
+    : `<p>Googleでログインすると、別の端末でも自分の学習記録を開けます。</p>
+      <button type="button" class="button primary" data-action="signin-account"
+        ${!googleLogin || googleLoginBusy ? 'disabled' : ''}>Googleでログイン</button>`;
   return `
     <div class="intro"><div><h1 tabindex="-1">データ管理</h1><p>${account ? '学習データはアカウントに自動保存されます。' : '学習データはこのブラウザに自動保存されます。'}</p></div></div>
     <div class="data-panels">
       <section class="panel">
         <h2>試験ノートのアカウント</h2>
         ${accountControls}
-        ${usernameLoginError ? `<p class="form-message error" role="status">${markup(usernameLoginError)}</p>` : ''}
+        ${googleLoginError ? `<p class="form-message error" role="status">${markup(googleLoginError)}</p>` : ''}
       </section>
       <section class="panel">
         <h2>バックアップ</h2>
@@ -1918,40 +1904,32 @@ async function importBrowserData() {
   toast(saved ? 'ブラウザのデータをアカウントに保存しました。' : 'データを読み込みました。データ管理で保存を確認してください。');
 }
 
-async function changeUsernameLogin(action, username = '', password = '') {
-  if (!usernameLogin || usernameLoginBusy || backupBusy || materialOperation) return;
-  usernameLoginBusy = true;
-  usernameLoginError = '';
+async function changeGoogleLogin(signingIn) {
+  if (!googleLogin || googleLoginBusy || backupBusy || materialOperation) return;
+  googleLoginBusy = true;
+  googleLoginError = '';
   render();
   try {
     if (account?.hasUnsavedChanges && !(await account.flush())) {
       throw new Error('学習データの保存を確認してからアカウントを切り替えてください。');
     }
-    if (action === 'register') await usernameLogin.register(username, password);
-    else if (action === 'signin') await usernameLogin.signIn(username, password);
-    else await usernameLogin.signOut();
+    if (signingIn) await googleLogin.signIn();
+    else await googleLogin.signOut();
     window.location.reload();
   } catch (error) {
     const messages = {
-      'auth/invalid-credential': 'ユーザー名かパスワードを確認してください。',
-      'auth/user-not-found': 'ユーザー名かパスワードを確認してください。',
-      'auth/wrong-password': 'ユーザー名かパスワードを確認してください。',
-      'auth/email-already-in-use': 'そのユーザー名は使用されています。',
-      'auth/weak-password': 'パスワードを8文字以上にしてください。',
-      'auth/password-does-not-meet-requirements': '別のパスワードを試してください。',
-      'auth/too-many-requests': '少し時間をおいてから、もう一度お試しください。',
-      'auth/network-request-failed': '通信を確認して、もう一度お試しください。',
-      'auth/operation-not-allowed': 'アカウント登録の設定が完了していません。',
+      'auth/popup-blocked': 'ブラウザでポップアップを許可して、もう一度お試しください。',
+      'auth/unauthorized-domain': 'このサイトのドメインがFirebaseで承認されていません。',
+      'auth/operation-not-allowed': 'FirebaseでGoogleログインを有効にしてください。',
+      'auth/operation-not-supported-in-this-environment': 'ChromeやSafariで試験ノートを開き直してください。',
+      'auth/network-request-failed': '通信を確認して、もう一度お試しください。'
     };
-    usernameLoginError = error.code ? (messages[error.code] || 'アカウントの操作を完了できませんでした。') : error.message;
-  } finally {
-    usernameLoginBusy = false;
-    render();
-    const nameField = $('#account-username');
-    if (nameField && usernameLoginError) {
-      nameField.value = username;
-      nameField.focus();
+    if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) {
+      googleLoginError = error.code ? (messages[error.code] || 'Googleログインを完了できませんでした。') : error.message;
     }
+  } finally {
+    googleLoginBusy = false;
+    render();
   }
 }
 
@@ -2071,7 +2049,8 @@ document.addEventListener('click', event => {
     case 'backup-json': exportLearningBackup(); break;
     case 'restore': $('#backup-file')?.click(); break;
     case 'import-browser-data': importBrowserData(); break;
-    case 'signout-account': changeUsernameLogin('signout'); break;
+    case 'signin-account': changeGoogleLogin(true); break;
+    case 'signout-account': changeGoogleLogin(false); break;
     case 'retry-account-save': account?.flush(); break;
     case 'reload-account':
       if (!account || window.confirm('未保存の変更をクリアして、アカウントの学習データを読み直しますか？')) {
@@ -2159,12 +2138,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 dialog.addEventListener('cancel', abortImport);
-view.addEventListener('submit', event => {
-  if (event.target.id !== 'account-login-form') return;
-  event.preventDefault();
-  const fields = new FormData(event.target);
-  changeUsernameLogin(event.submitter?.value || 'signin', fields.get('username'), fields.get('password'));
-});
 importForm.addEventListener('submit', submitImport);
 importForm.addEventListener('change', event => {
   const target = event.target;
@@ -2186,12 +2159,12 @@ materialPreviewDialog.addEventListener('click', event => {
 load();
 if (firebaseSettings) {
   try {
-    usernameLogin = await initializeUsernameLogin(firebaseSettings);
-    const key = usernameLogin.uid;
-    usernameLogin.onUserChanged(uid => {
-      if (uid !== key && !usernameLoginBusy) window.location.reload();
+    googleLogin = await initializeGoogleLogin(firebaseSettings);
+    const key = googleLogin.uid;
+    googleLogin.onUserChanged(uid => {
+      if (uid !== key && !googleLoginBusy) window.location.reload();
     });
-    const signedIn = await readStudyAccount(usernameLogin);
+    const signedIn = await readStudyAccount(googleLogin);
     if (signedIn) {
       state = signedIn.state ? normalizeState(signedIn.state) : initialState();
       const updated = updateDefaultQuestions(state);
@@ -2200,10 +2173,10 @@ if (firebaseSettings) {
       if (signedIn.state && updated) account.queue();
     }
   } catch {
-    usernameLoginError = 'アカウントに接続できません。通信を確認して、ページを開き直してください。';
+    googleLoginError = 'アカウントに接続できません。通信を確認して、ページを開き直してください。';
   }
 } else {
-  usernameLoginError = 'アカウント登録は設定中です。学習データはこのブラウザに保存できます。';
+  googleLoginError = 'Googleログインは準備中です。学習データはこのブラウザに保存できます。';
 }
 ready = true;
 updateSaveIndicator();

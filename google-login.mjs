@@ -1,12 +1,4 @@
-export function accountEmail(username) {
-  const name = username.trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9_-]{2,31}$/u.test(name)) {
-    throw new Error('ユーザー名は半角英数字で始め、半角英数字・ハイフン・アンダースコアで3〜32文字にしてください。');
-  }
-  return name + '@users.shiken-note.invalid';
-}
-
-export async function initializeUsernameLogin(config) {
+export async function initializeGoogleLogin(config) {
   const [{initializeApp}, authSDK, databaseSDK] = await Promise.all([
     import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
     import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
@@ -17,6 +9,8 @@ export async function initializeUsernameLogin(config) {
   auth.languageCode = 'ja';
   await auth.authStateReady();
 
+  const provider = new authSDK.GoogleAuthProvider();
+  provider.setCustomParameters({prompt: 'select_account'});
   const database = databaseSDK.getDatabase(app);
 
   function accountRef(uid) {
@@ -29,11 +23,7 @@ export async function initializeUsernameLogin(config) {
     onUserChanged(onChange) {
       return authSDK.onAuthStateChanged(auth, user => onChange(user?.uid ?? null));
     },
-    signIn: (username, password) => authSDK.signInWithEmailAndPassword(auth, accountEmail(username), password),
-    register(username, password) {
-      if (password.length < 8) throw new Error('パスワードは8文字以上にしてください。');
-      return authSDK.createUserWithEmailAndPassword(auth, accountEmail(username), password);
-    },
+    signIn: () => authSDK.signInWithPopup(auth, provider),
     signOut: () => authSDK.signOut(auth),
     read(uid) {
       const target = accountRef(uid);
