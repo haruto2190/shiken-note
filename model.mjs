@@ -58,6 +58,7 @@ export function initialState() {
   // still use their original migration flags when loaded from a backup or account.
   return normalizeState({
     version: 1,
+    decemberCatalogApplied: true,
     defaultVolumesAdded: true,
     defaultVolumeContentAdded: true,
     defaultVolumeLinksRestored: true,
@@ -121,6 +122,12 @@ export function removeLegacyDefaultQuestions(state) {
 }
 
 export function updateDefaultQuestions(state) {
+  const legacyUpdated = applyLegacyDefaults(state);
+  const catalogUpdated = applyDecemberCatalog(state);
+  return legacyUpdated || catalogUpdated;
+}
+
+function applyLegacyDefaults(state) {
   const fresh = !state.questions.length && !state.folders.length &&
     !state.defaultVolumesAdded && !state.defaultFirstTermAdded && !state.defaultAndroidVersion;
   const removed = removeLegacyDefaultQuestions(state);
@@ -140,6 +147,99 @@ export function updateDefaultQuestions(state) {
   const predictionArranged = state.defaultDatabasePredictionAdded && updateDatabasePredictionQuestions(state);
   return volumes || links || vol1 || firstTerm || archive || android || vol7 || database || functions ||
     predictionRenamed || prediction || predictionArranged || removed;
+}
+
+function decemberFolderGroup(name) {
+  if (name.startsWith('前期')) return '前期';
+  return ['vol6', 'vol7'].includes(name) ? name : '';
+}
+
+function decemberQuestionKey(group, source) {
+  return JSON.stringify([group, examQuestionKey(source) || source]);
+}
+
+function applyDecemberCatalog(state) {
+  if (state.decemberCatalogApplied) return false;
+
+  const previous = {folders: [], questions: [], lastId: null, legacyDefaultsRemoved: true};
+  applyLegacyDefaults(previous);
+  const previousFolders = new Map(previous.folders.map(folder => [folder.id, folder.name]));
+  const oldFirstTerm = state.folders.find(folder => folder.id === 'default-first-term' && folder.name === '前期');
+  const legacyItems = new Map();
+  const groupForCurrentFolder = new Map(state.folders.map(folder =>
+    [folder.id, decemberFolderGroup(previousFolders.get(folder.id) || folder.name)]
+  ));
+  const currentById = new Map(state.questions.map(item => [item.id, item]));
+  for (const item of previous.questions) {
+    const group = decemberFolderGroup(previousFolders.get(item.folderId) || '');
+    if (!group || !item.source) continue;
+    const key = decemberQuestionKey(group, item.source);
+    legacyItems.set(key, item);
+  }
+
+  const newFolders = [];
+  const folderIds = new Set(state.folders.map(folder => folder.id));
+  const destinationFolders = new Map();
+  for (const folder of defaultStudyData.folders) {
+    const group = decemberFolderGroup(folder.name);
+    if (!group) continue;
+    const current = state.folders.find(item => item.id === folder.id) ||
+      state.folders.find(item => item.name === folder.name);
+    const id = current?.id ?? claimId(folder.id, folderIds);
+    if (!current) newFolders.push({id, name: folder.name});
+    destinationFolders.set(folder.id, {id, group});
+  }
+
+  const applied = [];
+  const replaced = new Set();
+  const usedIds = new Set(currentById.keys());
+  const oldFirstTermIds = new Set(state.folders.filter(folder => folder.name === '前期' || folder.id === 'default-first-term')
+    .map(folder => folder.id));
+  for (const entry of defaultStudyData.questions) {
+    const destination = destinationFolders.get(entry.folderId);
+    if (!destination) continue;
+    const existing = currentById.get(entry.id);
+    if (existing) {
+      applied.push(existing);
+      replaced.add(existing.id);
+      continue;
+    }
+    const legacy = legacyItems.get(decemberQuestionKey(destination.group, entry.source));
+    const previousItem = legacy && (
+      currentById.get(legacy.id) || state.questions.find(item =>
+        item.origin !== 'personal' && oldFirstTermIds.has(item.folderId) && destination.group === '前期' &&
+        item.source === legacy.source && item.question === legacy.question && item.answer === legacy.answer
+      )
+    );
+    if (previousItem && previousItem.kind === 'question' &&
+        groupForCurrentFolder.get(previousItem.folderId) === destination.group &&
+        (destination.group !== '前期' || oldFirstTermIds.has(previousItem.folderId)) &&
+        examQuestionKey(previousItem.source) === examQuestionKey(entry.source) && !replaced.has(previousItem.id)) {
+      const updated = {...previousItem, folderId: destination.id};
+      for (const field of ['source', 'title', 'subject', 'question', 'answer', 'multipleChoice', 'examImages']) {
+        if (JSON.stringify(previousItem[field]) === JSON.stringify(legacy[field])) {
+          if (entry[field] === undefined) delete updated[field];
+          else updated[field] = structuredClone(entry[field]);
+        }
+      }
+      applied.push(updated);
+      replaced.add(previousItem.id);
+      continue;
+    }
+
+    const {id, folderId, ...content} = entry;
+    applied.push(defaultQuestion(claimId(id, usedIds), destination.id, {...structuredClone(content), origin: 'default'}));
+  }
+
+  const rest = state.questions.filter(item => !replaced.has(item.id));
+  const questions = [...applied, ...rest];
+  const keepOldFolder = oldFirstTerm && questions.some(item => item.folderId === oldFirstTerm.id);
+  const folders = [...state.folders.filter(folder => folder !== oldFirstTerm || keepOldFolder), ...newFolders];
+  if (questions.length > MAX_QUESTIONS || folders.length > MAX_FOLDERS) return false;
+  state.questions = questions;
+  state.folders = folders;
+  state.decemberCatalogApplied = true;
+  return true;
 }
 
 function renameDatabasePredictionFolder(state) {
@@ -522,6 +622,7 @@ export function normalizeState(data) {
   });
   return {
     version: 1,
+    decemberCatalogApplied: data.decemberCatalogApplied === true,
     defaultVolumesAdded: data.defaultVolumesAdded === true,
     defaultVolumeContentAdded: data.defaultVolumeContentAdded === true,
     defaultVolumeLinksRestored: data.defaultVolumeLinksRestored === true,

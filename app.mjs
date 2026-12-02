@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs';
+} from './model.mjs?v=20261202-catalog';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
@@ -122,7 +122,7 @@ function load() {
       storageFailed = true;
     }
   }
-  if (!state.defaultVolumesAdded || !state.defaultFirstTermAdded || !state.defaultVol7Added ||
+  if (!state.decemberCatalogApplied || !state.defaultVolumesAdded || !state.defaultFirstTermAdded || !state.defaultVol7Added ||
       !state.defaultDatabaseAdded || !state.defaultDatabaseFunctionsAdded ||
       !state.defaultDatabasePredictionAdded || state.defaultAndroidVersion !== ANDROID_DEFAULT_VERSION) {
     toast('保存上限に達しているため、初期フォルダを追加できませんでした。');
@@ -1877,6 +1877,7 @@ function restoreBackup(input) {
     change(current => {
       const hasAndroid = study.folders.some(folder => folder.name.normalize('NFKC').toLowerCase() === 'android');
       Object.assign(current, study, {
+        decemberCatalogApplied: true,
         defaultVolumesAdded: true, defaultFirstTermAdded: true, defaultVolumeContentAdded: true,
         defaultVolumeLinksRestored: true, defaultVol7Added: true, defaultDatabaseAdded: true, defaultDatabaseFunctionsAdded: true,
         defaultAndroidVersion: hasAndroid ? study.defaultAndroidVersion : ANDROID_DEFAULT_VERSION
