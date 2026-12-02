@@ -164,6 +164,24 @@
     </form>
   </dialog>
 
+  <dialog id="move-items-dialog" aria-labelledby="move-items-title" aria-describedby="move-items-description">
+    <form id="move-items-form" class="dialog-inner">
+      <div class="dialog-header">
+        <div class="management-heading">
+          <h2 id="move-items-title">フォルダへ移動</h2>
+          <p id="move-items-description"></p>
+        </div>
+      </div>
+      <label for="move-items-folder">移動先フォルダ</label>
+      <select id="move-items-folder" required></select>
+      <p id="move-items-message" class="form-message error" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary" data-action="close-move-items">キャンセル</button>
+        <button type="submit" class="button primary">移動する</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="management-dialog" aria-labelledby="management-title" aria-describedby="management-description">
     <div class="dialog-inner">
       <div class="dialog-header">

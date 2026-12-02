@@ -49,6 +49,7 @@ const importForm = $('#import-form');
 const folderDialog = $('#folder-dialog');
 const folderForm = $('#folder-form');
 const managementDialog = $('#management-dialog');
+const moveDialog = $('#move-items-dialog');
 const materialPreviewDialog = $('#material-preview');
 let state = initialState();
 let storageFailed = false;
@@ -78,6 +79,7 @@ let pendingBatch = null;
 let editId = null;
 let editingFolderId = null;
 let managementTarget = null;
+let movingItemIds = new Set();
 let materialOperation = false;
 let materialPreview = null;
 let backupBusy = false;
@@ -418,9 +420,10 @@ function listLayout(isHome) {
       </div>
       ${isHome || viewName === 'all' || inFolder ? '<div id="filters" class="filters" role="group" aria-label="学習状況で絞り込む"></div>' : ''}
       <div class="question-toolbar" id="question-selection" hidden>
-        <label class="selection-toggle"><input type="checkbox" id="select-all-questions">表示中の問題をすべて選択</label>
+        <label class="selection-toggle"><input type="checkbox" id="select-all-questions">表示中の問題・サイトをすべて選択</label>
         <div class="question-selection-actions">
           <span id="question-selection-count" class="selection-count" role="status"></span>
+          <button type="button" class="button secondary" data-action="move-selected-items" aria-haspopup="dialog" disabled>選択した項目を移動</button>
           <button type="button" class="button danger" data-action="delete-selected-questions" aria-haspopup="dialog" disabled>選択した問題を削除</button>
         </div>
       </div>
@@ -470,7 +473,7 @@ function updateList() {
   const hasQuestions = questions.some(question => question.kind === 'question');
   const folderQuiz = $('[data-action="start-folder-quiz"]', view);
   if (folderQuiz) folderQuiz.disabled = !hasQuestions;
-  $('#question-selection', view).hidden = !hasQuestions;
+  $('#question-selection', view).hidden = !questions.length;
   if (!questions.length) {
     const message = keyword || subject ? '条件に合う項目がありません。'
       : filter === 'weak' ? '苦手に登録された問題はありません。'
@@ -499,9 +502,9 @@ function updateList() {
         ${metadata ? `<span class="q-meta">${markup(metadata)}</span>` : ''}
         ${question.source ? `<span class="opened-label" ${question.sourceOpenedAt ? '' : 'hidden'}>開いた</span>` : ''}</span>`;
     return `<li class="question-row">
-      ${question.kind === 'question' ? `<label class="question-select selection-toggle">
-        <input type="checkbox" data-select-question value="${id}" aria-label="${title}を選択"${selected.has(question.id) ? ' checked' : ''}>
-      </label>` : hasQuestions ? '<span class="question-select" aria-hidden="true"></span>' : ''}
+      <label class="question-select selection-toggle">
+        <input type="checkbox" data-select-question data-kind="${question.kind}" value="${id}" aria-label="${title}を選択"${selected.has(question.id) ? ' checked' : ''}>
+      </label>
       ${opensSource
         ? `<a class="question-link external-question" ${sourceAttributes(question)} aria-label="${title}（新しいタブ）">${label}</a>`
         : `<button type="button" class="question-link" data-action="open" data-id="${id}">${label}</button>`}
@@ -510,17 +513,19 @@ function updateList() {
         aria-label="${title}のメモ・編集・削除" title="メモ・編集・削除">${icon('more_horiz')}</button>
     </li>`;
   }).join('')}</ul>`;
-  if (hasQuestions) updateQuestionSelection();
+  updateQuestionSelection();
 }
 
 function updateQuestionSelection() {
   const choices = $$('[data-select-question]', view);
-  const count = choices.filter(input => input.checked).length;
+  const selected = choices.filter(input => input.checked);
+  const count = selected.length;
   const selectAll = $('#select-all-questions', view);
   selectAll.checked = count === choices.length;
   selectAll.indeterminate = count > 0 && count < choices.length;
   $('#question-selection-count', view).textContent = `${count}件選択中`;
-  $('[data-action="delete-selected-questions"]', view).disabled = !count;
+  $('[data-action="move-selected-items"]', view).disabled = !count;
+  $('[data-action="delete-selected-questions"]', view).disabled = !selected.some(input => input.dataset.kind === 'question');
 }
 
 function foldersPage() {
@@ -1647,8 +1652,59 @@ function openManagement(kind, id, confirm = false) {
   showManagementDialog(title, description, confirm);
 }
 
-function openQuestionDeletion() {
+function openQuestionMove() {
   const ids = new Set($$('[data-select-question]:checked', view).map(input => input.value));
+  const items = state.questions.filter(item => ids.has(item.id));
+  if (!items.length) return;
+  const destinations = orderedFolders().filter(folder => items.some(item => item.folderId !== folder.id));
+  if (!destinations.length) return toast('移動先にできるフォルダがありません。');
+
+  movingItemIds = ids;
+  $('#move-items-description').textContent = `選択した${items.length}件の移動先を選んでください。`;
+  $('#move-items-message').hidden = true;
+  const select = $('#move-items-folder');
+  select.innerHTML = '<option value="">フォルダを選択</option>' + destinations.map(({id, name}) =>
+    `<option value="${markup(id)}">${markup(name)}</option>`
+  ).join('');
+  moveDialog.showModal();
+  select.focus();
+}
+
+function submitQuestionMove(event) {
+  event.preventDefault();
+  if (!moveDialog.open) return;
+  const destination = $('#move-items-folder').value;
+  if (!destination) return;
+
+  const result = change(current => {
+    const folder = current.folders.find(item => item.id === destination);
+    if (!folder) return null;
+    let moved = 0;
+    for (const item of current.questions) {
+      if (movingItemIds.has(item.id) && item.folderId !== destination) {
+        item.folderId = destination;
+        moved++;
+      }
+    }
+    return {name: folder.name, moved};
+  });
+  if (!result) {
+    const message = $('#move-items-message');
+    message.textContent = '移動先のフォルダが見つかりません。画面を閉じて、選び直してください。';
+    message.hidden = false;
+    return;
+  }
+  moveDialog.close();
+  if (!result.moved) {
+    render();
+    return toast('移動する項目が見つかりませんでした。');
+  }
+  go('folder', destination);
+  toast(`${result.moved}件を「${result.name}」へ移動しました。`);
+}
+
+function openQuestionDeletion() {
+  const ids = new Set($$('[data-select-question][data-kind="question"]:checked', view).map(input => input.value));
   if (!ids.size) return;
   managementTarget = {kind: 'question-batch', ids};
   showManagementDialog(`選択した問題${ids.size}件を削除しますか？`, '選んだ問題のメモ、下書き、解き直し履歴も削除されます。', true);
@@ -1970,6 +2026,8 @@ document.addEventListener('click', event => {
     case 'delete-folder': openManagement('folder', id ?? folderId, true); break;
     case 'close-folder': folderDialog.close(); break;
     case 'manage-item': openManagement('item', id); break;
+    case 'move-selected-items': openQuestionMove(); break;
+    case 'close-move-items': moveDialog.close(); break;
     case 'delete-selected-questions': openQuestionDeletion(); break;
     case 'close-management': managementDialog.close(); break;
     case 'management-notes':
@@ -2116,6 +2174,7 @@ importForm.addEventListener('change', event => {
 $('#source-url').addEventListener('input', updateSourcePreview);
 $('#import-folder').addEventListener('change', updateFolderField);
 folderForm.addEventListener('submit', submitFolder);
+$('#move-items-form').addEventListener('submit', submitQuestionMove);
 materialPreviewDialog.addEventListener('close', () => {
   if (!materialPreviewDialog.open) releaseMaterialPreview();
 });
