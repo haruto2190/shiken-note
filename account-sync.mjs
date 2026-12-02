@@ -1,53 +1,16 @@
-const route = '/api/study-account';
-const requestOptions = {credentials: 'same-origin', cache: 'no-store'};
-
-function readRevision(response) {
-  return response.headers.get('X-Study-Revision') || response.headers.get('ETag')?.replace(/^W\//u, '') || null;
-}
-
-export async function studyAuthorization(headers, getToken) {
-  return getToken ? {...headers, 'X-Study-Google-Token': await getToken()} : headers;
-}
-
-export async function readStudyAccount(getToken) {
-  const headers = await studyAuthorization({}, getToken);
-  const response = await fetch(route, {...requestOptions, headers, signal: AbortSignal.timeout(5000)});
-  if (!response.ok) throw new Error('アカウントの学習データを読み込めませんでした。');
-  const key = response.headers.get('X-Study-Account');
+export async function readStudyAccount(login) {
+  const key = login.uid;
   if (!key) return null;
-  return {
-    key,
-    getToken,
-    personalQuiz: response.headers.get('X-Study-Personal-Quiz') === 'enabled',
-    revision: readRevision(response),
-    state: response.status === 204 ? null : await response.json()
-  };
-}
-
-export async function readPersonalQuizOrder(key, ids, signal) {
-  const timeout = AbortSignal.timeout(5000);
-  const response = await fetch('/api/study-personal-quiz', {
-    ...requestOptions,
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Study-Account': key},
-    body: JSON.stringify(ids),
-    signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : timeout
-  });
-  if (!response.ok) throw new Error('ランダム出題を始められませんでした。');
-  const order = await response.json();
-  const expected = new Set(ids);
-  if (!Array.isArray(order) || order.length !== expected.size || order.some(id => !expected.delete(id))) {
-    throw new Error('出題順を読み込めませんでした。');
-  }
-  return order;
+  const record = await login.read(key);
+  if (login.uid !== key) throw new Error('GitHubのログイン状態が変わりました。');
+  return {key, login, revision: record?.revision ?? null, state: record ? JSON.parse(record.data) : null};
 }
 
 export class StudyAccount {
-  constructor({key, revision, getToken, personalQuiz}, readState, onStatus) {
+  constructor({key, revision, login}, readState, onStatus) {
     this.key = key;
-    this.getToken = getToken;
+    this.login = login;
     this.revision = revision;
-    this.personalQuiz = personalQuiz;
     this.readState = readState;
     this.onStatus = onStatus;
     this.status = 'saved';
@@ -90,27 +53,15 @@ export class StudyAccount {
     try {
       while (this.dirty) {
         const body = JSON.stringify(this.readState());
+        if (new Blob([body]).size > 8_000_000) throw new Error('学習データが保存上限を超えています。');
         this.dirty = false;
-        const headers = {
-          'Content-Type': 'application/json',
-          'X-Study-Account': this.key,
-          'X-Study-Revision': this.revision ?? 'new'
-        };
-        const response = await fetch(route, {
-          ...requestOptions,
-          method: 'PUT',
-          headers: await studyAuthorization(headers, this.getToken),
-          body,
-          keepalive: new Blob([body]).size <= 60 * 1024,
-          signal: AbortSignal.timeout(12000)
-        });
-        if ([401, 409, 412].includes(response.status)) {
+        const revision = crypto.randomUUID();
+        const saved = await this.login.write(this.key, this.revision, {revision, data: body});
+        if (!saved) {
           this.dirty = true;
           this.setStatus('conflict');
           return false;
         }
-        const revision = readRevision(response);
-        if (!response.ok || !revision) throw new Error('保存に失敗しました。');
         this.revision = revision;
       }
       this.setStatus('saved');

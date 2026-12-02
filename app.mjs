@@ -1,7 +1,7 @@
 import {
   STORAGE_KEY, MAX_QUESTIONS, MAX_FOLDERS, CHOICE_LABELS, ANDROID_DEFAULT_VERSION,
   initialState, normalizeState, normalizeMultipleChoice,
-  updateDefaultQuestions, questionOrigin, isPersonalMultipleChoice,
+  updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
 } from './model.mjs';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
@@ -11,7 +11,9 @@ import {
 } from './exam-import.mjs';
 import {MAX_QUESTION_FILE_BYTES, readQuestionFile} from './question-file.mjs';
 import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidates} from './batch-import.mjs';
-import {readStudyAccount, readPersonalQuizOrder, StudyAccount} from './account-sync.mjs';
+import {readStudyAccount, StudyAccount} from './account-sync.mjs';
+import {initializeGitHubLogin} from './github-login.mjs';
+import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs';
 import {defaultMaterials} from './default-materials.mjs';
 import {learningBackup, createBackup, readBackup} from './backup.mjs';
@@ -51,9 +53,9 @@ const materialPreviewDialog = $('#material-preview');
 let state = initialState();
 let storageFailed = false;
 let account = null;
-let googleLogin = null;
-let googleLoginError = '';
-let googleLoginBusy = false;
+let githubLogin = null;
+let githubLoginError = '';
+let githubLoginBusy = false;
 let ready = false;
 let viewName = 'home';
 let returnView = 'home';
@@ -63,7 +65,6 @@ let gradedChoice = null;
 let examPractice = null;
 let practiceOrder = [];
 let practiceKind = null;
-let personalQuizRequest = null;
 let filter = 'all';
 let search = '';
 let subject = '';
@@ -206,8 +207,6 @@ function go(name, nextFolderId = null, listFilters = {}) {
   folderId = nextFolderId;
   practiceOrder = [];
   practiceKind = null;
-  personalQuizRequest?.abort();
-  personalQuizRequest = null;
   filter = listFilters.filter ?? (['weak', 'done'].includes(name) ? name : 'all');
   search = listFilters.search ?? '';
   subject = listFilters.subject ?? '';
@@ -294,7 +293,6 @@ function nextQuestionId() {
   const index = practiceOrder.indexOf(activeId);
   if (index === -1) return;
   const available = new Set(state.questions.filter(question => question.kind === 'question' &&
-    (practiceKind !== 'personal' || isPersonalMultipleChoice(question)) &&
     (practiceKind !== 'folder' || question.folderId === folderId)
   ).map(question => question.id));
   return practiceOrder.slice(index + 1).find(id => available.has(id));
@@ -309,29 +307,6 @@ function startFolderQuiz() {
     [order[index], order[next]] = [order[next], order[index]];
   }
   openQuestion(order[0], false, {kind: 'folder', order});
-}
-
-async function startPersonalQuiz(button) {
-  if (!account?.personalQuiz || personalQuizRequest || viewName !== 'home') return;
-  const ids = state.questions.filter(isPersonalMultipleChoice).map(question => question.id);
-  if (!ids.length) return toast('自分で追加した4択問題がありません。「問題を追加」から4択を登録してください。');
-  const owner = account;
-  const request = new AbortController();
-  personalQuizRequest = request;
-  button.disabled = true;
-  try {
-    const shuffled = await readPersonalQuizOrder(owner.key, ids, request.signal);
-    if (personalQuizRequest !== request || account !== owner || viewName !== 'home') return;
-    const eligible = new Set(state.questions.filter(isPersonalMultipleChoice).map(question => question.id));
-    const order = shuffled.filter(id => eligible.has(id));
-    if (order.length) openQuestion(order[0], false, {kind: 'personal', order});
-    else toast('出題できる4択問題がありません。');
-  } catch (error) {
-    if (!request.signal.aborted) toast(error.message || 'ランダム出題を始められませんでした。');
-  } finally {
-    if (personalQuizRequest === request) personalQuizRequest = null;
-    if (button.isConnected) button.disabled = false;
-  }
 }
 
 function statusChip(status) {
@@ -386,9 +361,6 @@ function dashboard() {
       <img class="hero-art" src="./study-notebook.webp" alt="" width="768" height="512">
       <div class="hero-content">${resumeContent()}</div>
     </section>
-    ${account?.personalQuiz ? `<div class="result-actions">
-      <button type="button" class="button secondary" data-action="start-personal-quiz">自分の4択をランダム出題</button>
-    </div>` : ''}
     <div id="stats" class="stats" aria-label="学習状況"></div>
     ${listLayout(true)}
   `;
@@ -582,7 +554,7 @@ function materialsPage() {
     <div class="intro">
       <div><h1 tabindex="-1">${markup(title)}</h1>
         <p>PDFや画像などをまとめて追加できます。1ファイル20MBまで。</p>
-        <p>追加した資料は${account ? `ログイン中の${account.getToken ? 'Google' : 'ChatGPT'}アカウント` : 'このブラウザ'}に保存されます。</p>
+        <p>追加した資料はこのブラウザに保存されます。別の端末に移すときはバックアップを使えます。</p>
       </div>
       <button type="button" class="button primary" data-action="pick-material" disabled>${icon('upload')}資料を追加</button>
       <input id="material-files" type="file" multiple hidden>
@@ -968,9 +940,24 @@ ${markup(question.note)}</textarea>
 
 function dataPage() {
   const demos = state.questions.filter(question => question.demo).length;
+  const disabled = githubLoginBusy ? 'disabled' : '';
+  const accountControls = githubLogin?.uid ? `
+    <p>${account ? '問題・フォルダ・メモ・進捗をGitHubアカウントに保存します。' : 'アカウントのデータを読み込めていません。'}</p>
+    ${account ? '<button type="button" class="button secondary" data-action="import-browser-data">ブラウザの学習データを移す</button>' : `<button type="button" class="button secondary" data-action="reload-account" ${disabled}>学習データを読み直す</button>`}
+    <button type="button" class="button secondary" data-action="signout-github" ${disabled}>ログアウト</button>
+    ${account ? `
+      <button id="retry-account-save" type="button" class="button secondary" data-action="retry-account-save" ${account.status === 'error' ? '' : 'hidden'}>保存を再試行</button>
+      <button id="reload-account" type="button" class="button secondary" data-action="reload-account" ${account.status === 'conflict' ? '' : 'hidden'}>学習データを読み直す</button>` : ''}`
+    : `<p>GitHubでログインすると、別の端末でも自分の学習データを開けます。</p>
+      <button type="button" class="button primary" data-action="signin-github" ${!githubLogin || githubLoginBusy ? 'disabled' : ''}>GitHubでログイン</button>`;
   return `
-    <div class="intro"><div><h1 tabindex="-1">データ管理</h1><p>問題・メモ・学習履歴はこのブラウザに自動保存されます。</p></div></div>
+    <div class="intro"><div><h1 tabindex="-1">データ管理</h1><p>${account ? '学習データはGitHubアカウントに自動保存されます。' : '学習データはこのブラウザに自動保存されます。'}</p></div></div>
     <div class="data-panels">
+      <section class="panel">
+        <h2>GitHubアカウント</h2>
+        ${accountControls}
+        ${githubLoginError ? `<p class="form-message error" role="status">${markup(githubLoginError)}</p>` : ''}
+      </section>
       <section class="panel">
         <h2>バックアップ</h2>
         <p>自分で追加した資料も移すときはZIP、問題・フォルダ・学習記録だけならJSONで書き出せます。</p>
@@ -1916,30 +1903,32 @@ async function importBrowserData() {
   toast(saved ? 'ブラウザのデータをアカウントに保存しました。' : 'データを読み込みました。データ管理で保存を確認してください。');
 }
 
-async function changeGoogleLogin(signingIn) {
-  if (!googleLogin || googleLoginBusy || backupBusy || materialOperation) return;
-  googleLoginBusy = true;
-  googleLoginError = '';
+async function changeGitHubLogin(signingIn) {
+  if (!githubLogin || githubLoginBusy || backupBusy || materialOperation) return;
+  githubLoginBusy = true;
+  githubLoginError = '';
   render();
   try {
     if (account?.hasUnsavedChanges && !(await account.flush())) {
       throw new Error('学習データの保存を確認してからアカウントを切り替えてください。');
     }
-    if (signingIn) await googleLogin.signIn();
-    else await googleLogin.signOut();
+    if (signingIn) await githubLogin.signIn();
+    else await githubLogin.signOut();
     window.location.reload();
   } catch (error) {
     if (error.code === 'auth/operation-not-supported-in-this-environment') {
-      googleLoginError = 'ChromeやSafariで試験ノートを開いて、Googleでログインしてください。';
+      githubLoginError = 'ChromeやSafariで試験ノートを開いて、GitHubでログインしてください。';
     } else if (error.code === 'auth/popup-blocked') {
-      googleLoginError = 'ブラウザでポップアップを許可して、もう一度お試しください。';
+      githubLoginError = 'ブラウザでポップアップを許可して、もう一度お試しください。';
     } else if (error.code === 'auth/unauthorized-domain') {
-      googleLoginError = 'このサイトでGoogleログインを使うには、Firebaseでホスト名の登録が必要です。';
+      githubLoginError = 'このサイトでGitHubログインを使うには、Firebaseの承認済みドメインにサイトを追加してください。';
+    } else if (error.code === 'auth/operation-not-allowed') {
+      githubLoginError = 'FirebaseでGitHubログインを有効にしてください。';
     } else if (error.code !== 'auth/popup-closed-by-user') {
-      googleLoginError = error.code ? 'Googleログインを完了できませんでした。' : error.message;
+      githubLoginError = error.code ? 'GitHubログインを完了できませんでした。' : error.message;
     }
   } finally {
-    googleLoginBusy = false;
+    githubLoginBusy = false;
     render();
   }
 }
@@ -1975,7 +1964,6 @@ document.addEventListener('click', event => {
   }
   switch (action) {
     case 'start-folder-quiz': startFolderQuiz(); break;
-    case 'start-personal-quiz': startPersonalQuiz(button); break;
     case 'open': openQuestion(id); break;
     case 'resume': openQuestion(id, true); break;
     case 'next-question': {
@@ -2061,11 +2049,11 @@ document.addEventListener('click', event => {
     case 'backup-json': exportLearningBackup(); break;
     case 'restore': $('#backup-file')?.click(); break;
     case 'import-browser-data': importBrowserData(); break;
-    case 'signin-google': changeGoogleLogin(true); break;
-    case 'signout-google': changeGoogleLogin(false); break;
+    case 'signin-github': changeGitHubLogin(true); break;
+    case 'signout-github': changeGitHubLogin(false); break;
     case 'retry-account-save': account?.flush(); break;
     case 'reload-account':
-      if (account && window.confirm('未保存の変更をクリアして、アカウントの学習データを読み直しますか？')) {
+      if (!account || window.confirm('未保存の変更をクリアして、アカウントの学習データを読み直しますか？')) {
         account = null;
         window.location.reload();
       }
@@ -2169,6 +2157,27 @@ materialPreviewDialog.addEventListener('click', event => {
   if (materialPreview && event.target.closest('.dialog-actions a[href]')) materialPreview.linkUsed = true;
 });
 load();
+if (firebaseSettings) {
+  try {
+    githubLogin = await initializeGitHubLogin(firebaseSettings);
+    const key = githubLogin.uid;
+    githubLogin.onUserChanged(uid => {
+      if (uid !== key && !githubLoginBusy) window.location.reload();
+    });
+    const signedIn = await readStudyAccount(githubLogin);
+    if (signedIn) {
+      state = signedIn.state ? normalizeState(signedIn.state) : initialState();
+      const updated = updateDefaultQuestions(state);
+      account = new StudyAccount(signedIn, () => state, updateSaveIndicator);
+      storageFailed = false;
+      if (signedIn.state && updated) account.queue();
+    }
+  } catch {
+    githubLoginError = 'GitHubの設定や通信を確認して、ページを開き直してください。';
+  }
+} else {
+  githubLoginError = 'GitHubログインは準備中です。現在はこのブラウザに学習データを保存できます。';
+}
 ready = true;
 updateSaveIndicator();
 render();

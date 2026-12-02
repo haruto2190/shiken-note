@@ -1,20 +1,19 @@
-import {studyAuthorization} from './account-sync.mjs';
 import {defaultMaterials} from './default-materials.mjs';
 
-const endpoint = '/api/study-materials';
 export const maxMaterialSize = 20 * 1024 * 1024;
 
-function openLibrary() {
+function openLibrary(account) {
+  const name = account ? 'shiken-note-materials.github.' + account.key : 'shiken-note-materials';
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('shiken-note-materials', 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore('files', {keyPath: 'id'});
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function localFile(mode, operation) {
-  const library = await openLibrary();
+async function localFile(account, mode, operation) {
+  const library = await openLibrary(account);
   try {
     return await new Promise((resolve, reject) => {
       const transaction = library.transaction('files', mode);
@@ -27,42 +26,10 @@ async function localFile(mode, operation) {
   }
 }
 
-async function accountFile(account, path = '', {signal, allowExisting, ...options} = {}) {
-  const key = typeof account === 'string' ? account : account.key;
-  const headers = await studyAuthorization({...options.headers, 'X-Study-Account': key}, account.getToken);
-  const timeout = AbortSignal.timeout(90000);
-  const requestSignal = signal && typeof AbortSignal.any === 'function'
-    ? AbortSignal.any([signal, timeout]) : signal ?? timeout;
-  const response = await fetch(endpoint + path, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal: requestSignal,
-    ...options,
-    headers
-  });
-  if ([401, 412].includes(response.status)) {
-    throw new Error('ログイン状態が変わりました。ページを開き直してください。');
-  }
-  if (response.status === 413) throw new Error('ファイルが20MBを超えています。');
-  if (!response.ok && !(allowExisting && response.status === 409)) throw new Error('資料を処理できませんでした。');
-  return response;
-}
-
 export async function listMaterials(account) {
-  const files = [];
-  if (account) {
-    let cursor = '';
-    do {
-      const path = cursor ? '?' + new URLSearchParams({cursor}) : '';
-      const page = await (await accountFile(account, path)).json();
-      files.push(...page.files);
-      cursor = page.cursor;
-    } while (cursor);
-  } else {
-    const stored = await localFile('readonly', store => store.getAll());
-    files.push(...stored.map(({id, name, size, date, folderId = null}) => ({id, name, size, date, folderId})));
-  }
-  return files.sort((a, b) => b.date - a.date || a.name.localeCompare(b.name, 'ja'));
+  const stored = await localFile(account, 'readonly', store => store.getAll());
+  return stored.map(({id, name, size, date, folderId = null}) => ({id, name, size, date, folderId}))
+    .sort((a, b) => b.date - a.date || a.name.localeCompare(b.name, 'ja'));
 }
 
 export async function addMaterial(account, file, folderId = null) {
@@ -78,20 +45,8 @@ export function restoreMaterial(account, file, metadata) {
 }
 
 async function writeMaterial(account, file, {id, name, folderId, date}, allowExisting) {
-  if (account) {
-    const headers = {'Content-Type': 'application/octet-stream', 'X-Material-Name': encodeURIComponent(name)};
-    if (folderId !== null) headers['X-Material-Folder'] = encodeURIComponent(folderId);
-    if (allowExisting) headers['X-Material-Date'] = String(date);
-    const response = await accountFile(account, '/' + id, {
-      method: 'PUT',
-      headers,
-      body: file,
-      allowExisting
-    });
-    return response.status !== 409;
-  }
   try {
-    await localFile('readwrite', store => store.add({id, name, size: file.size, date, folderId, file}));
+    await localFile(account, 'readwrite', store => store.add({id, name, size: file.size, date, folderId, file}));
     return true;
   } catch (error) {
     if (allowExisting && error?.name === 'ConstraintError') return false;
@@ -106,8 +61,7 @@ export async function readMaterial(account, id, signal) {
     if (!response.ok) throw new Error('共通資料を読み込めませんでした。');
     return response.blob();
   }
-  if (account) return (await accountFile(account, '/' + id, {signal})).blob();
-  const item = await localFile('readonly', store => store.get(id));
+  const item = await localFile(account, 'readonly', store => store.get(id));
   if (!item) throw new Error('資料が見つかりませんでした。');
   return item.file;
 }
@@ -126,6 +80,5 @@ export async function materialPreviewType(file) {
 }
 
 export async function removeMaterial(account, id) {
-  if (account) await accountFile(account, '/' + id, {method: 'DELETE'});
-  else await localFile('readwrite', store => store.delete(id));
+  await localFile(account, 'readwrite', store => store.delete(id));
 }

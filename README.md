@@ -1,14 +1,34 @@
-# 試験ノート GitHub Pages版
+# 試験ノート
 
-問題、フォルダ、共通PDF、PDFビューアー、ダークモードを含みます。自分で登録した問題・資料・学習記録は、開いているブラウザに保存されます。
+GitHub Pages向けの試験対策アプリです。問題、フォルダ、4択、ランダム出題、PDFビューアー、ダークモードを含みます。ログインせず使う場合、学習データはブラウザに保存します。GitHubでログインすると、問題・フォルダ・メモ・学習記録を端末間で同期できます。自分で追加した資料は利用中のブラウザに保存します。ログイン機能は学習データの保存と同期に使います。公開ページと共通PDFは、URLを知っている人が閲覧できます。
 
-## GitHub Pagesで公開
+## GitHub Pagesで公開する
 
-1. ZIPを解凍し、`index.html` がリポジトリのルートに来るように、中身をコミットします。`.nojekyll`、`shared-materials`、`pdfjs` も含めてください。
-2. GitHubのリポジトリで **Settings → Pages** を開きます。
-3. **Source** に **Deploy from a branch**、ブランチに **main**、フォルダに **/ (root)** を選び、**Save** を押します。
-4. 発行されたURLを開きます。
+1. `index.html` がリポジトリのルートに来るようにファイルをコミットします。隠しファイルの `.nojekyll`、`shared-materials`、`pdfjs` も含めます。
+2. GitHubの **Settings → Pages** を開き、**Deploy from a branch**、**main**、**/ (root)** を選びます。
+3. 公開後、同じブランチに変更を反映するたびにPagesが更新されます。URLは変わりません。
 
-基本情報とITパスポートの過去問は「元サイトを開く」から利用できます。試験ノート内で解答したい問題は、問題文や選択肢を手入力で登録できます。ChatGPT・Googleログイン、アカウント同期、利用状況の集計、基本情報・ITパスポートのURLからの自動抽出には、元の版のサーバー処理が必要です。
+## GitHubログインを設定する
 
-現在の試験ノートの学習データを引き継ぐ場合は、元のサイトの「データ管理」で書き出し、Pages版の「データ管理」で読み込んでください。
+1. Firebaseプロジェクトにウェブアプリを登録します。
+2. Firebaseの **Authentication → Sign-in method** で **GitHub** の設定を開きます。GitHubの **Settings → Developer settings → OAuth Apps** で試験ノート用のアプリを作成し、Firebaseに表示されたコールバックURLを登録します。Client IDとClient SecretをFirebaseの設定画面に入力して有効にします。**承認済みドメイン** に `haruto2190.github.io` を追加します。Client SecretはFirebaseの設定画面で管理します。
+3. **Realtime Database** をロックモードで作成し、`database.rules.json` のルールを公開します。このルールは専用プロジェクトを想定しています。既存のデータベースを共用する場合は、既存ルールと競合しないことを確認して `studyAccounts` のルールを追加します。
+4. Firebaseのウェブ設定とRealtime DatabaseのURLを `firebase-settings.mjs` の `firebaseSettings` に設定します。ウェブ設定はFirebaseがブラウザ向けに発行する項目です。サービスアカウントなどの管理用認証情報はリポジトリに入れません。
+
+設定例
+
+```js
+export const firebaseSettings = {
+  apiKey: 'FirebaseのウェブAPIキー',
+  authDomain: 'プロジェクトの認証ドメイン',
+  projectId: 'プロジェクトID',
+  appId: 'ウェブアプリID',
+  databaseURL: 'https://プロジェクトのRealtime Databaseホスト'
+};
+```
+
+## 旧サイトから引き継ぐ
+
+旧サイトの「データ管理」で「資料も含めて書き出す」を選びます。GitHub Pages版でGitHubにログインし、「データ管理」からZIPを読み込むと、学習データはGitHubアカウントに、追加資料は利用中のブラウザに保存されます。
+
+基本情報とITパスポートの過去問は「元サイトを開く」から利用できます。試験ノート内で解答したい問題は、問題文と選択肢を登録します。
