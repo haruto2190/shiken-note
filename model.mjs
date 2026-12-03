@@ -4,6 +4,7 @@ import {defaultFirstTerm} from './default-first-term.mjs';
 import {defaultAndroid} from './default-android.mjs';
 import {previousAndroidItems} from './previous-android.mjs';
 import {defaultDatabase, defaultDatabaseFunctions} from './default-database.mjs';
+import {databaseReviewCollection, databaseReviewFolderName} from './default-database-review.mjs';
 import {defaultDatabasePrediction} from './default-database-prediction.mjs';
 import {canUpgradeExamImages, examQuestionKey, normalizeExamImages} from './exam-import.mjs';
 
@@ -53,7 +54,8 @@ const legacyExamples = [
   ['math-4', '数学', '確率の求め方', 'さいころを1回投げたとき、偶数の目が出る確率を求めなさい。', '偶数の目は2、4、6の3通り。3 ÷ 6 = 1/2。', 'new']
 ];
 
-const defaultFolderPositions = new Map(defaultStudyData.folders.map(({name}, index) => [name, index]));
+const defaultFolderNames = [...defaultStudyData.folders.map(folder => folder.name), databaseReviewFolderName];
+const defaultFolderPositions = new Map(defaultFolderNames.map((name, index) => [name, index]));
 
 export function foldersInDisplayOrder({folders, customFolderOrder}) {
   if (customFolderOrder) return [...folders];
@@ -65,7 +67,7 @@ export function foldersInDisplayOrder({folders, customFolderOrder}) {
 export function initialState() {
   // Fresh installations start from the prepared catalog. Older saved states
   // still use their original migration flags when loaded from a backup or account.
-  return normalizeState({
+  const state = normalizeState({
     version: 1,
     customFolderOrder: false,
     decemberCatalogApplied: true,
@@ -86,6 +88,8 @@ export function initialState() {
     folders: defaultStudyData.folders,
     questions: defaultStudyData.questions.map(item => ({...item, origin: 'default'}))
   });
+  addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
+  return state;
 }
 
 function volumeName(name) {
@@ -134,7 +138,8 @@ export function removeLegacyDefaultQuestions(state) {
 export function updateDefaultQuestions(state) {
   const legacyUpdated = applyLegacyDefaults(state);
   const catalogUpdated = applyDecemberCatalog(state);
-  return legacyUpdated || catalogUpdated;
+  const reviewAdded = addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
+  return legacyUpdated || catalogUpdated || reviewAdded;
 }
 
 function applyLegacyDefaults(state) {
@@ -640,6 +645,7 @@ export function normalizeState(data) {
     defaultVol1BackupContentAdded: data.defaultVol1BackupContentAdded === true,
     defaultVol7Added: data.defaultVol7Added === true,
     defaultDatabaseAdded: data.defaultDatabaseAdded === true,
+    defaultDatabaseReviewAdded: data.defaultDatabaseReviewAdded === true,
     defaultDatabaseFunctionsAdded: data.defaultDatabaseFunctionsAdded === true,
     defaultDatabasePredictionAdded: data.defaultDatabasePredictionAdded === true,
     defaultDatabasePredictionRenamed: data.defaultDatabasePredictionRenamed === true,
