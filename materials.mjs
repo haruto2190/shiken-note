@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs';
+import {defaultMaterials} from './default-materials.mjs?v=20261204-first-term-guides';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 

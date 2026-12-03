@@ -14,9 +14,9 @@ import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidat
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
 import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
-import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs';
-import {defaultMaterials} from './default-materials.mjs';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261203-volume-extraction';
+import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261204-first-term-guides';
+import {defaultMaterials} from './default-materials.mjs?v=20261204-first-term-guides';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261204-first-term-guides';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];

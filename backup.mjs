@@ -1,5 +1,5 @@
 import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261203-volume-extraction';
-import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs';
+import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261204-first-term-guides';
 
 const maxStudySize = 12 * 1024 * 1024;
 const maxArchiveSize = 100 * 1024 * 1024;
