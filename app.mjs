@@ -67,6 +67,7 @@ let gradedChoice = null;
 let examPractice = null;
 let practiceOrder = [];
 let practiceKind = null;
+let practiceChoiceOrder = null;
 let filter = 'all';
 let search = '';
 let subject = '';
@@ -239,6 +240,7 @@ function go(name, nextFolderId = null, listFilters = {}) {
   folderId = nextFolderId;
   practiceOrder = [];
   practiceKind = null;
+  practiceChoiceOrder = null;
   filter = listFilters.filter ?? (['weak', 'done'].includes(name) ? name : 'all');
   search = listFilters.search ?? '';
   subject = listFilters.subject ?? '';
@@ -280,6 +282,7 @@ function openQuestion(id, resume = false, practice = null) {
   }
   activeId = id;
   gradedChoice = null;
+  practiceChoiceOrder = null;
   viewName = 'detail';
   resetExamPractice();
   render();
@@ -334,11 +337,16 @@ function startFolderQuiz() {
   if (viewName !== 'folder') return;
   const order = filteredQuestions(listEntries()).filter(question => question.kind === 'question').map(question => question.id);
   if (!order.length) return;
-  for (let index = order.length - 1; index > 0; index--) {
-    const next = Math.floor(Math.random() * (index + 1));
-    [order[index], order[next]] = [order[next], order[index]];
-  }
+  shuffle(order);
   openQuestion(order[0], false, {kind: 'folder', order});
+}
+
+function shuffle(items) {
+  for (let index = items.length - 1; index > 0; index--) {
+    const next = Math.floor(Math.random() * (index + 1));
+    [items[index], items[next]] = [items[next], items[index]];
+  }
+  return items;
 }
 
 function statusChip(status) {
@@ -896,14 +904,24 @@ function examContent(question) {
 }
 
 function choiceQuiz(question, content = examContent(question)) {
-  if (question.multipleChoice) return {
-    ...question.multipleChoice, body: question.question, labels: CHOICE_LABELS, explanation: question.answer
+  const quiz = question.multipleChoice
+    ? {...question.multipleChoice, body: question.question, labels: CHOICE_LABELS, explanation: question.answer}
+    : isExamQuestion(question) ? examQuizFromText(content) : null;
+
+  // Grouped exam options refer to a shared table and cannot be relabeled individually.
+  if (!practiceKind || quiz?.choices.length !== 4 || quiz.sharedChoices) return quiz;
+  // Keep the same mapping for this question while rendering, grading, or retrying.
+  const order = practiceChoiceOrder ??= shuffle(quiz.choices.map((_, index) => index));
+  return {
+    ...quiz,
+    choices: order.map(index => quiz.choices[index]),
+    correctIndex: order.indexOf(quiz.correctIndex),
+    originalLabels: question.multipleChoice ? null : order.map(index => quiz.labels[index])
   };
-  return isExamQuestion(question) ? examQuizFromText(content) : null;
 }
 
 function choicePractice(question, quiz, images) {
-  const {labels, choices, correctIndex, sharedChoices, explanation} = quiz;
+  const {labels, choices, correctIndex, sharedChoices, explanation, originalLabels} = quiz;
   const selected = gradedChoice?.questionId === question.id ? gradedChoice.index : null;
   const graded = selected !== null;
   return `
@@ -923,6 +941,9 @@ function choicePractice(question, quiz, images) {
         <div id="choice-feedback" class="choice-feedback${selected === correctIndex ? ' correct' : ' incorrect'}" tabindex="-1">
           <p><strong>${selected === correctIndex ? '正解' : '不正解'}</strong> · 正解は ${markup(labels[correctIndex])}</p>
           ${choices[correctIndex] ? `<p class="problem-text">${problemContent(choices[correctIndex], images)}</p>` : ''}
+          ${explanation && originalLabels?.some((label, index) => label !== labels[index])
+            ? `<p class="field-help">解説は元の選択肢の記号を使用しています。元の記号 → 今回の記号 ${originalLabels.map((label, index) => markup(label + '→' + labels[index])).join('、')}</p>`
+            : ''}
           ${explanation ? `<p class="problem-text choice-explanation">${problemContent(explanation, images)}</p>` : ''}
         </div>
         <button type="button" class="button secondary choice-retry" data-action="retry-choice">もう一度解く</button>` : ''}
