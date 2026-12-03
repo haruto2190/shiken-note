@@ -908,15 +908,17 @@ function choiceQuiz(question, content = examContent(question)) {
     ? {...question.multipleChoice, body: question.question, labels: CHOICE_LABELS, explanation: question.answer}
     : isExamQuestion(question) ? examQuizFromText(content) : null;
 
-  // Grouped exam options refer to a shared table and cannot be relabeled individually.
-  if (!practiceKind || quiz?.choices.length !== 4 || quiz.sharedChoices) return quiz;
+  if (!practiceKind || quiz?.choices.length !== 4) return quiz;
   // Keep the same mapping for this question while rendering, grading, or retrying.
   const order = practiceChoiceOrder ??= shuffle(quiz.choices.map((_, index) => index));
+  const originalLabels = order.map(index => quiz.labels[index]);
   return {
     ...quiz,
     choices: order.map(index => quiz.choices[index]),
     correctIndex: order.indexOf(quiz.correctIndex),
-    originalLabels: question.multipleChoice ? null : order.map(index => quiz.labels[index])
+    // Buttons for a shared table keep the labels printed in the table.
+    labels: quiz.sharedChoices ? originalLabels : quiz.labels,
+    originalLabels: question.multipleChoice || quiz.sharedChoices ? null : originalLabels
   };
 }
 
