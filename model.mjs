@@ -1,4 +1,4 @@
-import {defaultStudyData} from './default-study-data.mjs?v=20261202-default-order';
+import {defaultStudyData} from './default-study-data.mjs?v=20261203-volume-extraction';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
 import {defaultFirstTerm} from './default-first-term.mjs';
 import {defaultAndroid} from './default-android.mjs';
@@ -54,6 +54,11 @@ const legacyExamples = [
   ['math-4', '数学', '確率の求め方', 'さいころを1回投げたとき、偶数の目が出る確率を求めなさい。', '偶数の目は2、4、6の3通り。3 ÷ 6 = 1/2。', 'new']
 ];
 
+const extractedVolumePattern = /^vol[2-5]$/u;
+const extractedVolumeQuestions = new Map(defaultStudyData.questions
+  .filter(item => item.question && /^default-vol[2-5]$/u.test(item.folderId))
+  .map(item => [examQuestionKey(item.source), item]));
+
 const defaultFolderNames = [...defaultStudyData.folders.map(folder => folder.name), databaseReviewFolderName];
 const defaultFolderPositions = new Map(defaultFolderNames.map((name, index) => [name, index]));
 
@@ -75,6 +80,7 @@ export function initialState() {
     defaultVolumeContentAdded: true,
     defaultVolumeLinksRestored: true,
     defaultVol1BackupContentAdded: true,
+    defaultVol2To5ContentAdded: true,
     defaultVol7Added: true,
     defaultFirstTermAdded: true,
     defaultAndroidVersion: ANDROID_DEFAULT_VERSION,
@@ -139,7 +145,8 @@ export function updateDefaultQuestions(state) {
   const legacyUpdated = applyLegacyDefaults(state);
   const catalogUpdated = applyDecemberCatalog(state);
   const reviewAdded = addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
-  return legacyUpdated || catalogUpdated || reviewAdded;
+  const volumeContentAdded = applyDefaultVol2To5Content(state);
+  return legacyUpdated || catalogUpdated || reviewAdded || volumeContentAdded;
 }
 
 function applyLegacyDefaults(state) {
@@ -335,6 +342,26 @@ function applyDefaultVol1Content(state) {
   }
 
   state.defaultVol1BackupContentAdded = true;
+  return true;
+}
+
+function applyDefaultVol2To5Content(state) {
+  if (state.defaultVol2To5ContentAdded) return false;
+
+  const folders = new Set(state.folders.filter(folder =>
+    extractedVolumePattern.test(volumeName(folder.name))
+  ).map(folder => folder.id));
+  for (const item of state.questions) {
+    if (!folders.has(item.folderId) && !/^default-vol[2-5]-\d+$/u.test(item.id)) continue;
+    const content = extractedVolumeQuestions.get(examQuestionKey(item.source));
+    if (!content || !canUpgradeExamImages(item, content)) continue;
+    item.question = content.question;
+    item.answer = content.answer;
+    const images = normalizeExamImages({...item, examImages: content.examImages});
+    if (images.length) item.examImages = images;
+  }
+
+  state.defaultVol2To5ContentAdded = true;
   return true;
 }
 
@@ -643,6 +670,7 @@ export function normalizeState(data) {
     defaultVolumeContentAdded: data.defaultVolumeContentAdded === true,
     defaultVolumeLinksRestored: data.defaultVolumeLinksRestored === true,
     defaultVol1BackupContentAdded: data.defaultVol1BackupContentAdded === true,
+    defaultVol2To5ContentAdded: data.defaultVol2To5ContentAdded === true,
     defaultVol7Added: data.defaultVol7Added === true,
     defaultDatabaseAdded: data.defaultDatabaseAdded === true,
     defaultDatabaseReviewAdded: data.defaultDatabaseReviewAdded === true,

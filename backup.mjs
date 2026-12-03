@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261203-database-review';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261203-volume-extraction';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs';
 
 const maxStudySize = 12 * 1024 * 1024;
