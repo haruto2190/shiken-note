@@ -67,7 +67,7 @@ let gradedChoice = null;
 let examPractice = null;
 let practiceOrder = [];
 let practiceKind = null;
-let practiceChoiceOrder = null;
+const practiceChoiceOrders = new Map();
 let filter = 'all';
 let search = '';
 let subject = '';
@@ -240,7 +240,7 @@ function go(name, nextFolderId = null, listFilters = {}) {
   folderId = nextFolderId;
   practiceOrder = [];
   practiceKind = null;
-  practiceChoiceOrder = null;
+  practiceChoiceOrders.clear();
   filter = listFilters.filter ?? (['weak', 'done'].includes(name) ? name : 'all');
   search = listFilters.search ?? '';
   subject = listFilters.subject ?? '';
@@ -282,7 +282,6 @@ function openQuestion(id, resume = false, practice = null) {
   }
   activeId = id;
   gradedChoice = null;
-  practiceChoiceOrder = null;
   viewName = 'detail';
   resetExamPractice();
   render();
@@ -324,13 +323,15 @@ async function loadExamPractice(question, retry = false) {
   }
 }
 
-function nextQuestionId() {
-  const index = practiceOrder.indexOf(activeId);
-  if (index === -1) return;
+function adjacentQuestionId(direction) {
+  const current = practiceOrder.indexOf(activeId);
+  if (current === -1) return;
   const available = new Set(state.questions.filter(question => question.kind === 'question' &&
     (practiceKind !== 'folder' || question.folderId === folderId)
   ).map(question => question.id));
-  return practiceOrder.slice(index + 1).find(id => available.has(id));
+  for (let index = current + direction; index >= 0 && index < practiceOrder.length; index += direction) {
+    if (available.has(practiceOrder[index])) return practiceOrder[index];
+  }
 }
 
 function startFolderQuiz() {
@@ -909,8 +910,11 @@ function choiceQuiz(question, content = examContent(question)) {
     : isExamQuestion(question) ? examQuizFromText(content) : null;
 
   if (!practiceKind || quiz?.choices.length !== 4) return quiz;
-  // Keep the same mapping for this question while rendering, grading, or retrying.
-  const order = practiceChoiceOrder ??= shuffle(quiz.choices.map((_, index) => index));
+  // Keep the same option order when revisiting a question in this round.
+  if (!practiceChoiceOrders.has(question.id)) {
+    practiceChoiceOrders.set(question.id, shuffle(quiz.choices.map((_, index) => index)));
+  }
+  const order = practiceChoiceOrders.get(question.id);
   const originalLabels = order.map(index => quiz.labels[index]);
   return {
     ...quiz,
@@ -957,7 +961,8 @@ function questionPanelContent(question) {
   const content = examContent(question);
   const quiz = request?.loading ? null : choiceQuiz(question, content);
   const body = quiz ? quiz.body : content.question;
-  const nextId = nextQuestionId();
+  const previousId = adjacentQuestionId(-1);
+  const nextId = adjacentQuestionId(1);
   return `
     <h2>${body ? '問題文' : question.kind === 'site' ? '登録したサイト' : '問題ページ'}</h2>
     ${body ? `<p class="problem-text">${problemContent(body, content.examImages)}</p>` : ''}
@@ -968,8 +973,12 @@ function questionPanelContent(question) {
     ${quiz ? choicePractice(question, quiz, content.examImages)
       : !request?.loading && content.answer ? `<details class="answer-area"><summary>解答・解説を見る</summary><p class="problem-text">${problemContent(content.answer, content.examImages)}</p></details>`
       : !request?.loading && body && !request?.failed ? '<p class="field-help">解答・解説は未登録です。</p>' : ''}
-    ${nextId ? '<div class="result-actions question-next"><button type="button" class="button primary" data-action="next-question">次の問題</button></div>'
-      : practiceOrder.includes(question.id) ? `<p class="field-help question-next">${practiceKind ? 'この回の最後の問題です。' : 'この一覧の最後の問題です。'}</p>` : ''}`;
+    ${previousId || nextId ? `<nav class="result-actions question-next" aria-label="問題の移動">
+      ${previousId ? '<button type="button" class="button secondary" data-action="previous-question">前の問題</button>' : ''}
+      ${nextId ? '<button type="button" class="button primary" data-action="next-question">次の問題</button>' : ''}
+    </nav>` : ''}
+    ${!nextId && practiceOrder.includes(question.id)
+      ? `<p class="field-help question-next">${practiceKind ? 'この回の最後の問題です。' : 'この一覧の最後の問題です。'}</p>` : ''}`;
 }
 
 function detail(question) {
@@ -2049,9 +2058,10 @@ document.addEventListener('click', event => {
     case 'start-folder-quiz': startFolderQuiz(); break;
     case 'open': openQuestion(id); break;
     case 'resume': openQuestion(id, true); break;
+    case 'previous-question':
     case 'next-question': {
-      const nextId = nextQuestionId();
-      if (nextId) openQuestion(nextId);
+      const adjacentId = adjacentQuestionId(action === 'previous-question' ? -1 : 1);
+      if (adjacentId) openQuestion(adjacentId);
       break;
     }
     case 'back': returnToList(); break;

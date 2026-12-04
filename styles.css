@@ -325,6 +325,7 @@ textarea { resize: vertical; display: block; }
 .result-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .question-next { margin-top: 16px; }
 .result-actions.question-next { justify-content: flex-end; }
+.question-next [data-action="previous-question"] { margin-inline-end: auto; }
 .manual-choices, .choice-list {
   min-inline-size: 0; margin: 13px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px;
 }
