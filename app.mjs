@@ -987,8 +987,7 @@ function detail(question) {
     <button type="button" class="button secondary back" data-action="back">${icon('arrow_back')} ${returnView === 'folder' ? markup(folderName(folderId)) : categoryNames[returnView]}へ戻る</button>
     <div class="intro detail-header">
       <div>${subjectChip(question.subject)}${question.folderId !== null ? `<span class="detail-folder">${icon('folder')}${markup(folderName(question.folderId))}</span>` : ''}
-        ${position ? `<p>${practiceKind ? `ランダム出題 ${position} / ${practiceOrder.length}`
-          : `全${practiceOrder.length}問中 ${position}問目`}</p>` : ''}
+        ${position ? `<p>${practiceKind ? 'ランダム出題' : '出題'} ${position} / ${practiceOrder.length}</p>` : ''}
         <h1 tabindex="-1">${markup(question.title)}</h1></div>
       ${statusChip(statusOf(question))}${statusActions(question)}
     </div>
