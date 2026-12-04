@@ -64,6 +64,7 @@ let returnView = 'home';
 let folderId = null;
 let activeId = null;
 let gradedChoice = null;
+let reviewingWeakQuestion = false;
 let examPractice = null;
 let practiceOrder = [];
 let practiceKind = null;
@@ -265,7 +266,7 @@ function markOpened(id, fromSource = false) {
   });
 }
 
-function openQuestion(id, resume = false, practice = null) {
+function openQuestion(id, {resume = false, practice = null, previous = false} = {}) {
   const found = markOpened(id);
   if (!found) {
     render();
@@ -282,6 +283,7 @@ function openQuestion(id, resume = false, practice = null) {
   }
   activeId = id;
   gradedChoice = null;
+  reviewingWeakQuestion = previous && statusOf(found) === 'weak';
   viewName = 'detail';
   resetExamPractice();
   render();
@@ -339,7 +341,7 @@ function startFolderQuiz() {
   const order = filteredQuestions(listEntries()).filter(question => question.kind === 'question').map(question => question.id);
   if (!order.length) return;
   shuffle(order);
-  openQuestion(order[0], false, {kind: 'folder', order});
+  openQuestion(order[0], {practice: {kind: 'folder', order}});
 }
 
 function shuffle(items) {
@@ -930,22 +932,24 @@ function choicePractice(question, quiz, images) {
   const {labels, choices, correctIndex, sharedChoices, explanation, originalLabels} = quiz;
   const selected = gradedChoice?.questionId === question.id ? gradedChoice.index : null;
   const graded = selected !== null;
+  const revealed = graded || reviewingWeakQuestion;
+  const result = graded ? (selected === correctIndex ? 'correct' : 'incorrect') : '';
   return `
     <div class="choice-practice">
       <fieldset class="choice-list">
         <legend>選択肢</legend>
         ${sharedChoices ? `<div class="problem-text shared-choices">${problemContent(sharedChoices, images)}</div>` : ''}
         ${choices.map((choice, index) => {
-          const result = graded && index === correctIndex ? ' correct'
+          const style = revealed && index === correctIndex ? ' correct'
             : graded && index === selected ? ' incorrect' : '';
-          return `<button type="button" class="choice-option${result}" data-action="answer-choice" data-index="${index}"${graded ? ' disabled' : ''}>
+          return `<button type="button" class="choice-option${style}" data-action="answer-choice" data-index="${index}"${revealed ? ' disabled' : ''}>
             <span class="choice-label">${markup(labels[index])}</span>${choice ? `<span>${problemContent(choice, images)}</span>` : ''}
           </button>`;
         }).join('')}
       </fieldset>
-      ${graded ? `
-        <div id="choice-feedback" class="choice-feedback${selected === correctIndex ? ' correct' : ' incorrect'}" tabindex="-1">
-          <p><strong>${selected === correctIndex ? '正解' : '不正解'}</strong> · 正解は ${markup(labels[correctIndex])}</p>
+      ${revealed ? `
+        <div id="choice-feedback" class="choice-feedback ${result}" tabindex="-1">
+          <p>${graded ? `<strong>${result === 'correct' ? '正解' : '不正解'}</strong> · ` : ''}正解は ${markup(labels[correctIndex])}</p>
           ${choices[correctIndex] ? `<p class="problem-text">${problemContent(choices[correctIndex], images)}</p>` : ''}
           ${explanation && originalLabels?.some((label, index) => label !== labels[index])
             ? `<p class="field-help">解説は元の選択肢の記号を使用しています。元の記号 → 今回の記号 ${originalLabels.map((label, index) => markup(label + '→' + labels[index])).join('、')}</p>`
@@ -971,7 +975,7 @@ function questionPanelContent(question) {
     ${request?.failed ? '<p class="field-help" role="status">過去問を読み込めませんでした。</p><button type="button" class="button secondary" data-action="retry-exam-page">再読み込み</button>'
       : request?.item && !quiz ? '<p class="field-help">選択肢で解答するには、元サイトを開いてください。</p>' : ''}
     ${quiz ? choicePractice(question, quiz, content.examImages)
-      : !request?.loading && content.answer ? `<details class="answer-area"><summary>解答・解説を見る</summary><p class="problem-text">${problemContent(content.answer, content.examImages)}</p></details>`
+      : !request?.loading && content.answer ? `<details class="answer-area"${reviewingWeakQuestion ? ' open' : ''}><summary>解答・解説を見る</summary><p class="problem-text">${problemContent(content.answer, content.examImages)}</p></details>`
       : !request?.loading && body && !request?.failed ? '<p class="field-help">解答・解説は未登録です。</p>' : ''}
     ${previousId || nextId ? `<nav class="result-actions question-next" aria-label="問題の移動">
       ${previousId ? '<button type="button" class="button secondary" data-action="previous-question">前の問題</button>' : ''}
@@ -1656,6 +1660,10 @@ function toggleQuestionStatus(id, status) {
   if (viewName === 'detail') {
     $('.detail-header .status-actions', view).outerHTML = statusActions(question);
     $('.detail-header .chip', view).outerHTML = statusChip(statusOf(question));
+    if (reviewingWeakQuestion && statusOf(question) !== 'weak') {
+      reviewingWeakQuestion = false;
+      $('#question-panel', view).innerHTML = questionPanelContent(question);
+    }
   } else {
     updateStats();
     updateList();
@@ -1669,7 +1677,7 @@ function toggleQuestionStatus(id, status) {
 }
 
 function answerChoice(index) {
-  if (viewName !== 'detail' || gradedChoice?.questionId === activeId || !Number.isInteger(index)) return;
+  if (viewName !== 'detail' || reviewingWeakQuestion || gradedChoice?.questionId === activeId || !Number.isInteger(index)) return;
   const shown = state.questions.find(question => question.id === activeId);
   const displayed = shown && choiceQuiz(shown);
   if (!displayed?.labels[index] || activeExamPractice(shown)?.loading) return;
@@ -2058,11 +2066,12 @@ document.addEventListener('click', event => {
   switch (action) {
     case 'start-folder-quiz': startFolderQuiz(); break;
     case 'open': openQuestion(id); break;
-    case 'resume': openQuestion(id, true); break;
+    case 'resume': openQuestion(id, {resume: true}); break;
     case 'previous-question':
     case 'next-question': {
-      const adjacentId = adjacentQuestionId(action === 'previous-question' ? -1 : 1);
-      if (adjacentId) openQuestion(adjacentId);
+      const previous = action === 'previous-question';
+      const adjacentId = adjacentQuestionId(previous ? -1 : 1);
+      if (adjacentId) openQuestion(adjacentId, {previous});
       break;
     }
     case 'back': returnToList(); break;
@@ -2076,6 +2085,7 @@ document.addEventListener('click', event => {
     }
     case 'retry-choice':
       gradedChoice = null;
+      reviewingWeakQuestion = false;
       render();
       $('[data-action="answer-choice"]', view)?.focus({preventScroll: true});
       break;
