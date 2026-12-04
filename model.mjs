@@ -573,8 +573,10 @@ export function setStatus(question, status) {
   question.completed = status === 'done';
 }
 
-export function recordAttempt(question, outcome, date, response = question.draft) {
-  question.history = [...question.history, {outcome, date, response}].slice(-MAX_HISTORY);
+export function recordAttempt(question, outcome, date, response = question.draft, choiceLabel) {
+  const attempt = {outcome, date, response};
+  if (choiceLabel) attempt.choiceLabel = choiceLabel;
+  question.history = [...question.history, attempt].slice(-MAX_HISTORY);
   setStatus(question, outcome);
   question.draft = '';
 }
@@ -632,7 +634,10 @@ export function normalizeState(data) {
     const history = Array.isArray(item.history) ? item.history.slice(-MAX_HISTORY).flatMap(attempt => {
       const date = dateOrNull(attempt?.date);
       if (!date || !['done', 'weak'].includes(attempt?.outcome)) return [];
-      return [{date, outcome: attempt.outcome, response: string(attempt.response, 8000)}];
+      const choiceLabel = typeof attempt.choiceLabel === 'string' && /^[ア-ヺ]$/u.test(attempt.choiceLabel)
+        ? attempt.choiceLabel : null;
+      return [{date, outcome: attempt.outcome, response: string(attempt.response, 8000),
+        ...(choiceLabel ? {choiceLabel} : {})}];
     }) : [];
     const openedAt = dateOrNull(item.openedAt);
     const sourceOpenedAt = item.sourceOpenedAt === undefined && kind === 'site'

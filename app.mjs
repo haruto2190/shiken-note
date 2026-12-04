@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261203-volume-extraction';
+} from './model.mjs?v=20261204-review-selection';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261204-first-term-guides';
 import {defaultMaterials} from './default-materials.mjs?v=20261204-first-term-guides';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261204-first-term-guides';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261204-review-selection';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -924,8 +924,23 @@ function choiceQuiz(question, content = examContent(question)) {
     correctIndex: order.indexOf(quiz.correctIndex),
     // Buttons for a shared table keep the labels printed in the table.
     labels: quiz.sharedChoices ? originalLabels : quiz.labels,
-    originalLabels: question.multipleChoice || quiz.sharedChoices ? null : originalLabels
+    originalLabels
   };
+}
+
+function previousWrongChoice(question, quiz) {
+  const attempt = question.history.findLast(item =>
+    item.outcome === 'weak' && quiz.labels.includes(item.response.split('　', 1)[0]));
+  if (!attempt) return null;
+
+  const [label, ...parts] = attempt.response.split('　');
+  const choice = parts.join('　');
+  const sourceLabels = quiz.originalLabels ?? quiz.labels;
+  const sourceLabel = attempt.choiceLabel ?? (quiz.sharedChoices ? label : null);
+  const matches = quiz.choices.flatMap((text, index) =>
+    text === choice && (!sourceLabel || sourceLabels[index] === sourceLabel) ? [index] : []);
+  const index = matches.length === 1 && matches[0] !== quiz.correctIndex ? matches[0] : -1;
+  return {index, label: quiz.labels[index] ?? label, choice};
 }
 
 function choicePractice(question, quiz, images) {
@@ -934,14 +949,16 @@ function choicePractice(question, quiz, images) {
   const graded = selected !== null;
   const revealed = graded || reviewingWeakQuestion;
   const result = graded ? (selected === correctIndex ? 'correct' : 'incorrect') : '';
+  const wrong = reviewingWeakQuestion ? previousWrongChoice(question, quiz) : null;
+  const incorrectIndex = graded ? selected : wrong?.index;
   return `
     <div class="choice-practice">
       <fieldset class="choice-list">
         <legend>選択肢</legend>
         ${sharedChoices ? `<div class="problem-text shared-choices">${problemContent(sharedChoices, images)}</div>` : ''}
         ${choices.map((choice, index) => {
-          const style = revealed && index === correctIndex ? ' correct'
-            : graded && index === selected ? ' incorrect' : '';
+          const style = graded && index === correctIndex ? ' correct'
+            : index === incorrectIndex ? ' incorrect' : '';
           return `<button type="button" class="choice-option${style}" data-action="answer-choice" data-index="${index}"${revealed ? ' disabled' : ''}>
             <span class="choice-label">${markup(labels[index])}</span>${choice ? `<span>${problemContent(choice, images)}</span>` : ''}
           </button>`;
@@ -949,9 +966,11 @@ function choicePractice(question, quiz, images) {
       </fieldset>
       ${revealed ? `
         <div id="choice-feedback" class="choice-feedback ${result}" tabindex="-1">
-          <p>${graded ? `<strong>${result === 'correct' ? '正解' : '不正解'}</strong> · ` : ''}正解は ${markup(labels[correctIndex])}</p>
-          ${choices[correctIndex] ? `<p class="problem-text">${problemContent(choices[correctIndex], images)}</p>` : ''}
-          ${explanation && originalLabels?.some((label, index) => label !== labels[index])
+          ${graded ? `<p><strong>${result === 'correct' ? '正解' : '不正解'}</strong> · 正解は ${markup(labels[correctIndex])}</p>
+            ${choices[correctIndex] ? `<p class="problem-text">${problemContent(choices[correctIndex], images)}</p>` : ''}`
+            : wrong ? `<p><strong>前回間違えた選択肢</strong> ${markup(wrong.label)}</p>
+              ${wrong.choice ? `<p class="problem-text">${problemContent(wrong.choice, images)}</p>` : ''}` : ''}
+          ${explanation && !question.multipleChoice && originalLabels?.some((label, index) => label !== labels[index])
             ? `<p class="field-help">解説は元の選択肢の記号を使用しています。元の記号 → 今回の記号 ${originalLabels.map((label, index) => markup(label + '→' + labels[index])).join('、')}</p>`
             : ''}
           ${explanation ? `<p class="problem-text choice-explanation">${problemContent(explanation, images)}</p>` : ''}
@@ -1689,7 +1708,7 @@ function answerChoice(index) {
         quiz.choices.some((choice, i) => choice !== displayed.choices[i] || quiz.labels[i] !== displayed.labels[i])) return;
     const outcome = index === quiz.correctIndex ? 'done' : 'weak';
     const response = [quiz.labels[index], quiz.choices[index]].filter(Boolean).join('　');
-    recordAttempt(item, outcome, new Date().toISOString(), response);
+    recordAttempt(item, outcome, new Date().toISOString(), response, quiz.originalLabels?.[index] ?? quiz.labels[index]);
     recorded = true;
   });
   if (!question) return returnToList();
