@@ -1,5 +1,14 @@
 // Fixed question set. Original questions and options are copied from the study catalog.
 export const mockTestFolderName = '模擬テスト';
+export const mockTestFolderId = 'default-mock-test';
+
+// Mix questions from the two parts without changing their saved IDs.
+export const mockTestDisplayOrder = [
+  16, 42, 50, 49, 35, 27, 1, 9, 46, 31, 51, 33, 6, 18, 4,
+  39, 24, 22, 2, 53, 12, 57, 11, 21, 20, 47, 3, 41, 29, 26,
+  60, 59, 43, 54, 13, 14, 55, 15, 32, 17, 30, 56, 45, 34, 28,
+  19, 48, 5, 8, 40, 58, 25, 36, 37, 10, 44, 38, 52, 23, 7
+];
 
 const volumes = [
   {
@@ -764,7 +773,7 @@ const firstTerm = [
 ];
 
 export const mockTestCollection = [[
-  'default-mock-test', mockTestFolderName,
+  mockTestFolderId, mockTestFolderName,
   [...volumes, ...firstTerm].map(({source, title, subject, question, answer, multipleChoice, examImages}) =>
     [source, title, subject, question, answer, multipleChoice, examImages])
 ]];

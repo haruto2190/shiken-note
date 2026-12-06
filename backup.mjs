@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261206-mock-test';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261206-mixed-mock-test';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261204-first-term-guides';
 
 const maxStudySize = 12 * 1024 * 1024;

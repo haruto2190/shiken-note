@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261206-mock-test';
+} from './model.mjs?v=20261206-mixed-mock-test';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
@@ -16,7 +16,8 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261204-first-term-guides';
 import {defaultMaterials} from './default-materials.mjs?v=20261204-first-term-guides';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261206-mock-test';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261206-mixed-mock-test';
+import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -41,6 +42,7 @@ const icon = (name, extra = '') => `<span class="icon ${extra}" aria-hidden="tru
 const dateFormat = new Intl.DateTimeFormat('ja-JP', {timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short'});
 const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 const questionTitleOrder = new Intl.Collator('ja', {numeric: true, sensitivity: 'base'});
+const mockTestPositions = new Map(mockTestDisplayOrder.map((number, index) => [`${mockTestFolderId}-${number}`, index]));
 const categoryNames = {home: 'ダッシュボード', all: '問題一覧', weak: '苦手な問題', done: 'できた問題', data: 'データ管理', detail: '学習記録', folders: 'フォルダ', folder: 'フォルダ', materials: '資料'};
 const statusLabels = {new: '未分類', weak: '苦手', done: 'できた'};
 const view = $('#view');
@@ -277,7 +279,7 @@ function openQuestion(id, {resume = false, practice = null, previous = false} = 
     returnView = viewName;
     // Keep the visible order when answering changes a question's status.
     const questions = resume
-      ? sortQuestions(state.questions.filter(question => question.folderId === found.folderId))
+      ? sortQuestions(questionsInFolder(found.folderId))
       : filteredQuestions(listEntries());
     practiceOrder = practice?.order ?? questions.filter(question => question.kind === 'question').map(question => question.id);
     practiceKind = practice?.kind ?? null;
@@ -474,8 +476,20 @@ function listLayout(isHome) {
   `;
 }
 
+function isMockTestFolder(id) {
+  return id === mockTestFolderId || state.folders.some(folder =>
+    folder.id === id && folder.name === mockTestFolderName);
+}
+
+function questionsInFolder(id) {
+  const questions = state.questions.filter(question => question.folderId === id);
+  if (!isMockTestFolder(id)) return questions;
+  const position = question => mockTestPositions.get(question.id) ?? mockTestPositions.size;
+  return questions.sort((a, b) => position(a) - position(b));
+}
+
 function listEntries() {
-  return viewName === 'folder' ? state.questions.filter(question => question.folderId === folderId) : state.questions;
+  return viewName === 'folder' ? questionsInFolder(folderId) : state.questions;
 }
 
 function sortQuestions(questions) {
@@ -912,7 +926,7 @@ function choiceQuiz(question, content = examContent(question)) {
     ? {...question.multipleChoice, body: question.question, labels: CHOICE_LABELS, explanation: question.answer}
     : isExamQuestion(question) ? examQuizFromText(content) : null;
 
-  if (!practiceKind || quiz?.choices.length !== 4) return quiz;
+  if (quiz?.choices.length !== 4 || (!practiceKind && !isMockTestFolder(question.folderId))) return quiz;
   // Keep the same option order when revisiting a question in this round.
   if (!practiceChoiceOrders.has(question.id)) {
     practiceChoiceOrders.set(question.id, shuffle(quiz.choices.map((_, index) => index)));

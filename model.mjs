@@ -5,7 +5,7 @@ import {defaultAndroid} from './default-android.mjs';
 import {previousAndroidItems} from './previous-android.mjs';
 import {defaultDatabase, defaultDatabaseFunctions} from './default-database.mjs';
 import {databaseReviewCollection, databaseReviewFolderName} from './default-database-review.mjs';
-import {mockTestCollection, mockTestFolderName} from './default-mock-test.mjs';
+import {mockTestCollection, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 import {defaultDatabasePrediction} from './default-database-prediction.mjs';
 import {canUpgradeExamImages, examQuestionKey, normalizeExamImages} from './exam-import.mjs';
 
