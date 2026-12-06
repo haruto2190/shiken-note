@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261204-review-selection';
+} from './model.mjs?v=20261206-mock-test';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261204-first-term-guides';
 import {defaultMaterials} from './default-materials.mjs?v=20261204-first-term-guides';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261204-review-selection';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261206-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -127,6 +127,7 @@ function load() {
   }
   if (!state.decemberCatalogApplied || !state.defaultVolumesAdded || !state.defaultFirstTermAdded || !state.defaultVol7Added ||
       !state.defaultDatabaseAdded || !state.defaultDatabaseFunctionsAdded || !state.defaultDatabaseReviewAdded ||
+      !state.defaultMockTestAdded ||
       !state.defaultDatabasePredictionAdded || state.defaultAndroidVersion !== ANDROID_DEFAULT_VERSION) {
     toast('保存上限に達しているため、初期フォルダを追加できませんでした。');
   }

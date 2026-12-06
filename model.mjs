@@ -5,6 +5,7 @@ import {defaultAndroid} from './default-android.mjs';
 import {previousAndroidItems} from './previous-android.mjs';
 import {defaultDatabase, defaultDatabaseFunctions} from './default-database.mjs';
 import {databaseReviewCollection, databaseReviewFolderName} from './default-database-review.mjs';
+import {mockTestCollection, mockTestFolderName} from './default-mock-test.mjs';
 import {defaultDatabasePrediction} from './default-database-prediction.mjs';
 import {canUpgradeExamImages, examQuestionKey, normalizeExamImages} from './exam-import.mjs';
 
@@ -59,7 +60,7 @@ const extractedVolumeQuestions = new Map(defaultStudyData.questions
   .filter(item => item.question && /^default-vol[2-5]$/u.test(item.folderId))
   .map(item => [examQuestionKey(item.source), item]));
 
-const defaultFolderNames = [...defaultStudyData.folders.map(folder => folder.name), databaseReviewFolderName];
+const defaultFolderNames = [...defaultStudyData.folders.map(folder => folder.name), databaseReviewFolderName, mockTestFolderName];
 const defaultFolderPositions = new Map(defaultFolderNames.map((name, index) => [name, index]));
 
 export function foldersInDisplayOrder({folders, customFolderOrder}) {
@@ -95,6 +96,7 @@ export function initialState() {
     questions: defaultStudyData.questions.map(item => ({...item, origin: 'default'}))
   });
   addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
+  addDefaultCollections(state, mockTestCollection, 'defaultMockTestAdded');
   return state;
 }
 
@@ -146,7 +148,8 @@ export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecemberCatalog(state);
   const reviewAdded = addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
   const volumeContentAdded = applyDefaultVol2To5Content(state);
-  return legacyUpdated || catalogUpdated || reviewAdded || volumeContentAdded;
+  const mockTestAdded = addDefaultCollections(state, mockTestCollection, 'defaultMockTestAdded');
+  return legacyUpdated || catalogUpdated || reviewAdded || volumeContentAdded || mockTestAdded;
 }
 
 function applyLegacyDefaults(state) {
@@ -383,9 +386,13 @@ function addDefaultCollections(state, collections, flag, {extendFrom = 0} = {}) 
     const folder = existing || {id: claimId(baseId, folderIds), name};
     if (!existing) folders.push(folder);
 
-    for (const [index, [source, title, subject, question = '', answer = '', choice]] of entries.entries()) {
+    for (const [index, [source, title, subject, question = '', answer = '', choice, examImages]] of entries.entries()) {
       const content = {source, title, subject, question, answer};
       if (choice) content.multipleChoice = normalizeMultipleChoice(choice);
+      if (examImages?.length) {
+        const images = normalizeExamImages({...content, examImages});
+        if (images.length) content.examImages = images;
+      }
       const key = collectionQuestionKey(folder.id, content);
       if (key && existingQuestions.has(key)) continue;
       if (key) existingQuestions.add(key);
@@ -679,6 +686,7 @@ export function normalizeState(data) {
     defaultVol7Added: data.defaultVol7Added === true,
     defaultDatabaseAdded: data.defaultDatabaseAdded === true,
     defaultDatabaseReviewAdded: data.defaultDatabaseReviewAdded === true,
+    defaultMockTestAdded: data.defaultMockTestAdded === true,
     defaultDatabaseFunctionsAdded: data.defaultDatabaseFunctionsAdded === true,
     defaultDatabasePredictionAdded: data.defaultDatabasePredictionAdded === true,
     defaultDatabasePredictionRenamed: data.defaultDatabasePredictionRenamed === true,
