@@ -339,6 +339,10 @@ textarea { resize: vertical; display: block; }
 }
 .choice-option:hover:not(:disabled) { border-color: var(--blue); background: var(--soft-blue); }
 .choice-option:disabled { opacity: 1; cursor: default; }
+.choice-table-image { max-width: 100%; margin-bottom: 4px; background: #fff; }
+.choice-table-strip { position: relative; overflow: hidden; }
+.choice-table-strip img { position: absolute; left: 0; display: block; width: 100%; max-width: none; height: auto; }
+.choice-table-image:not([hidden]) ~ .choice-option .choice-table-text { display: none; }
 .choice-label { color: var(--blue); font-weight: 750; }
 .choice-feedback { margin-top: 12px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; }
 .choice-option.correct, .choice-feedback.correct { background: var(--mint); border-color: var(--mint-line); }

@@ -46,6 +46,17 @@ const choiceTables = new Map([
 ]);
 
 const vennQuestion = 'fe-siken.com/kakomon/18_haru/q7.html';
+// Each image is sliced at the grid lines before displaying its rows.
+const tableImageLayouts = new Map([
+  ['itpassportsiken.com/kakomon/04_haru/q90.html', ['90a.png', 419, 156, [31, 62, 93, 124, 155]]],
+  ['fe-siken.com/kakomon/25_haru/q8.html', ['08a.png', 234, 127, [25, 50, 75, 100, 125]]],
+  ['itpassportsiken.com/kakomon/30_haru/q54.html', ['54a.png', 388, 143, [29, 57, 85, 113, 141]]],
+  ['itpassportsiken.com/kakomon/05_haru/q42.html', ['42.png', 530, 170, [34, 67, 101, 134, 167]]],
+  ['itpassportsiken.com/kakomon/23_aki/q74.html', ['74.png', 324, 146, [40, 66, 92, 118, 144]]],
+  ['itpassportsiken.com/kakomon/27_aki/q7.html', ['07.png', 147, 139, [27, 55, 82, 110, 137]]],
+  ['fe-siken.com/kakomon/03_menjo/q12.html', ['12.png', 161, 145, [29, 57, 86, 114, 143]]],
+  ['itpassportsiken.com/kakomon/08_haru/q99.html', ['99.png', 349, 162, [31, 64, 96, 126, 160]]]
+]);
 const originalVennChoices = ['(A∩B∩C)∩B', '(A∪B)∩C', '(A∩B∩C)∪(A∩B∩C)', 'A∪B∪C'];
 const correctedVennChoices = [
   '補集合(A∩B∩C)∩B', '(A∪B)∩補集合(C)',
@@ -64,6 +75,12 @@ export function completeExamQuiz(content) {
   const key = examQuestionKey(content.source);
   const rows = choiceTables.get(key);
   if (rows && quiz.sharedChoices && quiz.labels.join('') === 'アイウエ') {
+    const [filename, width, height, boundaries] = tableImageLayouts.get(key);
+    const marker = /^［画像([1-9]\d?)］$/u.exec(quiz.sharedChoices);
+    const path = new URL('img/' + filename, content.source).pathname.replace(/^\/s\//u, '/');
+    const image = marker && content.examImages?.find(item =>
+      item.number === Number(marker[1]) && new URL(item.url).pathname.replace(/^\/s\//u, '/') === path);
+    if (image) quiz.choiceTable = {url: image.url, width, height, boundaries};
     quiz.choices = rows;
     quiz.sharedChoices = '';
     quiz.transcribedTable = true;

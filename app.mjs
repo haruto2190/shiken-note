@@ -8,7 +8,7 @@ import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
 } from './exam-import.mjs';
-import {completeExamQuiz} from './exam-quiz-corrections.mjs';
+import {completeExamQuiz} from './exam-quiz-corrections.mjs?v=20261206-image-rows';
 import {MAX_QUESTION_FILE_BYTES, readQuestionFile} from './question-file.mjs';
 import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidates} from './batch-import.mjs';
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
@@ -938,7 +938,7 @@ function choiceQuiz(question, content = examContent(question)) {
     choices: order.map(index => quiz.choices[index]),
     correctIndex: order.indexOf(quiz.correctIndex),
     // Buttons for a shared table keep the labels printed in the table.
-    labels: quiz.sharedChoices ? originalLabels : quiz.labels,
+    labels: quiz.sharedChoices || quiz.choiceTable ? originalLabels : quiz.labels,
     originalLabels
   };
 }
@@ -959,8 +959,25 @@ function previousWrongChoice(question, quiz) {
   return {index, label: quiz.labels[index] ?? label, choice: quiz.choices[index] ?? choice};
 }
 
+function choiceTableImage(table, labels) {
+  const {url, width, height, boundaries} = table;
+  const strip = (start, end, label = '') => {
+    const stripHeight = end - start;
+    return `<div class="choice-table-strip" data-row-label="${markup(label)}" style="aspect-ratio:${width}/${stripHeight}">
+      <img src="${markup(url)}" alt="" style="top:${-100 * start / stripHeight}%" referrerpolicy="no-referrer">
+    </div>`;
+  };
+  const rows = labels.map(label => {
+    const index = CHOICE_LABELS.indexOf(label);
+    return strip(boundaries[index], boundaries[index + 1], label);
+  });
+  return `<div class="choice-table-image" style="width:${width}px" aria-hidden="true">
+    ${strip(0, boundaries[0])}${rows.join('')}${strip(boundaries.at(-1), height)}
+  </div>`;
+}
+
 function choicePractice(question, quiz, images) {
-  const {labels, choices, correctIndex, sharedChoices, explanation, originalLabels} = quiz;
+  const {labels, choices, correctIndex, sharedChoices, explanation, originalLabels, choiceTable} = quiz;
   const selected = gradedChoice?.questionId === question.id ? gradedChoice.index : null;
   const graded = selected !== null;
   const revealed = graded || reviewingWeakQuestion;
@@ -971,12 +988,14 @@ function choicePractice(question, quiz, images) {
     <div class="choice-practice">
       <fieldset class="choice-list">
         <legend>選択肢</legend>
-        ${sharedChoices ? `<div class="problem-text shared-choices">${problemContent(sharedChoices, images)}</div>` : ''}
+        ${choiceTable ? choiceTableImage(choiceTable, labels)
+          : sharedChoices ? `<div class="problem-text shared-choices">${problemContent(sharedChoices, images)}</div>` : ''}
         ${choices.map((choice, index) => {
           const style = graded && index === correctIndex ? ' correct'
             : index === incorrectIndex ? ' incorrect' : '';
-          return `<button type="button" class="choice-option${style}" data-action="answer-choice" data-index="${index}"${revealed ? ' disabled' : ''}>
-            <span class="choice-label">${markup(labels[index])}</span>${choice ? `<span>${problemContent(choice, images)}</span>` : ''}
+          return `<button type="button" class="choice-option${style}" data-action="answer-choice" data-index="${index}"${revealed ? ' disabled' : ''}
+            ${choiceTable ? `aria-label="${markup(labels[index] + ' ' + choice)}"` : ''}>
+            <span class="choice-label">${markup(labels[index])}</span>${choice ? `<span${choiceTable ? ' class="choice-table-text"' : ''}>${problemContent(choice, images)}</span>` : ''}
           </button>`;
         }).join('')}
       </fieldset>
@@ -2207,6 +2226,11 @@ document.addEventListener('click', event => {
 document.addEventListener('auxclick', event => {
   if (event.button === 1) recordSourceClick(event);
 });
+
+view.addEventListener('error', event => {
+  const table = event.target.closest('.choice-table-image');
+  if (table) table.hidden = true;
+}, true);
 
 view.addEventListener('input', event => {
   const {id, value} = event.target;
