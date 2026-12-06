@@ -6,9 +6,9 @@ import {
 } from './model.mjs?v=20261206-mixed-mock-test';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
-  examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey,
-  examQuizFromText, examQuestionNeedsPage
+  examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
 } from './exam-import.mjs';
+import {completeExamQuiz} from './exam-quiz-corrections.mjs';
 import {MAX_QUESTION_FILE_BYTES, readQuestionFile} from './question-file.mjs';
 import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidates} from './batch-import.mjs';
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
@@ -924,7 +924,7 @@ function examContent(question) {
 function choiceQuiz(question, content = examContent(question)) {
   const quiz = question.multipleChoice
     ? {...question.multipleChoice, body: question.question, labels: CHOICE_LABELS, explanation: question.answer}
-    : isExamQuestion(question) ? examQuizFromText(content) : null;
+    : isExamQuestion(question) ? completeExamQuiz(content) : null;
 
   if (quiz?.choices.length !== 4 || (!practiceKind && !isMockTestFolder(question.folderId))) return quiz;
   // Keep the same option order when revisiting a question in this round.
@@ -951,11 +951,12 @@ function previousWrongChoice(question, quiz) {
   const [label, ...parts] = attempt.response.split('　');
   const choice = parts.join('　');
   const sourceLabels = quiz.originalLabels ?? quiz.labels;
-  const sourceLabel = attempt.choiceLabel ?? (quiz.sharedChoices ? label : null);
+  const historicalTableChoice = quiz.transcribedTable && !choice;
+  const sourceLabel = attempt.choiceLabel ?? (quiz.sharedChoices || historicalTableChoice ? label : null);
   const matches = quiz.choices.flatMap((text, index) =>
-    text === choice && (!sourceLabel || sourceLabels[index] === sourceLabel) ? [index] : []);
+    (text === choice || historicalTableChoice) && (!sourceLabel || sourceLabels[index] === sourceLabel) ? [index] : []);
   const index = matches.length === 1 && matches[0] !== quiz.correctIndex ? matches[0] : -1;
-  return {index, label: quiz.labels[index] ?? label, choice};
+  return {index, label: quiz.labels[index] ?? label, choice: quiz.choices[index] ?? choice};
 }
 
 function choicePractice(question, quiz, images) {
@@ -998,6 +999,7 @@ function questionPanelContent(question) {
   const request = activeExamPractice(question);
   const content = examContent(question);
   const quiz = request?.loading ? null : choiceQuiz(question, content);
+  const needsSource = !request?.loading && !quiz && isExamQuestion(question);
   const body = quiz ? quiz.body : content.question;
   const previousId = adjacentQuestionId(-1);
   const nextId = adjacentQuestionId(1);
@@ -1005,10 +1007,9 @@ function questionPanelContent(question) {
     <h2>${body ? '問題文' : question.kind === 'site' ? '登録したサイト' : '問題ページ'}</h2>
     ${body ? `<p class="problem-text">${problemContent(body, content.examImages)}</p>` : ''}
     ${question.source ? `<a class="button subtle detail-source" ${sourceAttributes(question)}>${icon('open_in_new')}元サイトを開く</a>` : ''}
-    ${!quiz && isExamQuestion(question) && examQuestionNeedsPage(question) ? '<p class="field-help">問題文や図は元サイトで確認できます。</p>' : ''}
-    ${request?.failed ? '<p class="field-help" role="status">過去問を読み込めませんでした。</p><button type="button" class="button secondary" data-action="retry-exam-page">再読み込み</button>'
-      : request?.item && !quiz ? '<p class="field-help">選択肢で解答するには、元サイトを開いてください。</p>' : ''}
+    ${request?.failed ? '<p class="field-help" role="status">過去問を読み込めませんでした。</p><button type="button" class="button secondary" data-action="retry-exam-page">再読み込み</button>' : ''}
     ${quiz ? choicePractice(question, quiz, content.examImages)
+      : needsSource ? '<p class="field-help">この問題は元サイトを開いてから解答してください。</p>'
       : !request?.loading && content.answer ? `<details class="answer-area"${reviewingWeakQuestion ? ' open' : ''}><summary>解答・解説を見る</summary><p class="problem-text">${problemContent(content.answer, content.examImages)}</p></details>`
       : !request?.loading && body && !request?.failed ? '<p class="field-help">解答・解説は未登録です。</p>' : ''}
     ${previousId || nextId ? `<nav class="result-actions question-next" aria-label="問題の移動">
