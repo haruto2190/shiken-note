@@ -1,3 +1,4 @@
+import {informationSupplement} from './default-information-supplement.mjs?v=20261208-folder-counts';
 import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-catalog';
 import {defaultStudyData} from './default-study-data.mjs?v=20261203-volume-extraction';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
@@ -76,6 +77,7 @@ export function initialState() {
   const state = stateFromCatalog(december8Catalog, true);
   placeDatabaseReviewInSql(state);
   mergeDuplicateChildQuestions(state);
+  addInformationSupplement(state);
   return state;
 }
 
@@ -154,7 +156,37 @@ export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
-  return catalogUpdated || databaseReviewUpdated || duplicatesMerged;
+  const supplementAdded = addInformationSupplement(state);
+  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded;
+}
+
+function addInformationSupplement(state) {
+  if (state.informationSupplementApplied || !state.december8CatalogApplied) return false;
+
+  const folderIds = new Set(state.folders.filter(folder => folder.parentId).map(folder => folder.id));
+  const itemIds = new Set(state.questions.map(item => item.id));
+  const catalogById = new Map(december8Catalog.questions.map(item => [item.id, item]));
+  const questions = [];
+  for (const [originalId, title, question, choices, correctIndex, answer] of informationSupplement) {
+    const original = catalogById.get(originalId);
+    if (!folderIds.has(original.folderId)) continue;
+    const item = defaultQuestion(`supplement-${originalId}`, original.folderId, {
+      title, question, answer, subject: original.subject, multipleChoice: {choices: [...choices], correctIndex},
+      origin: 'default'
+    });
+    if (itemIds.has(item.id)) continue;
+
+    const existing = state.questions.filter(question => question.folderId === item.folderId);
+    const targetSize = december8Catalog.questions.filter(question => question.folderId === item.folderId).length;
+    const addedCount = questions.filter(question => question.folderId === item.folderId).length;
+    if (existing.length + addedCount >= targetSize ||
+        existing.some(question => questionDuplicateKey(question) === questionDuplicateKey(item))) continue;
+    questions.push(item);
+  }
+  if (state.questions.length + questions.length > MAX_QUESTIONS) return false;
+  state.questions.push(...questions);
+  state.informationSupplementApplied = true;
+  return true;
 }
 
 export function questionDuplicateKey(item) {
@@ -866,6 +898,7 @@ export function normalizeState(data) {
   });
   return {
     version: 1,
+    informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
     decemberCatalogApplied: data.decemberCatalogApplied === true,
