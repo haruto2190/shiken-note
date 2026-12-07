@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-catalog';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-sql-review';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-catalog';
 
 const maxStudySize = 12 * 1024 * 1024;

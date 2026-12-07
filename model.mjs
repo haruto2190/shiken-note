@@ -72,7 +72,45 @@ export function foldersInDisplayOrder({folders, customFolderOrder}) {
 }
 
 export function initialState() {
-  return stateFromCatalog(december8Catalog, true);
+  const state = stateFromCatalog(december8Catalog, true);
+  placeDatabaseReviewInSql(state);
+  return state;
+}
+
+function placeDatabaseReviewInSql(state) {
+  if (state.databaseReviewInSqlApplied) return false;
+
+  const [reviewId, reviewName] = databaseReviewCollection[0];
+  const sqlId = 'category-sql';
+  const findFolder = (id, name) => state.folders.find(folder => folder.id === id) ??
+    state.folders.find(folder => folder.name.normalize('NFKC').toLowerCase() === name.normalize('NFKC').toLowerCase());
+  const sql = findFolder(sqlId, 'SQL');
+  const review = findFolder(reviewId, reviewName);
+  const foldersById = new Map(state.folders.map(folder => [folder.id, folder]));
+  for (let parent = sql; parent; parent = foldersById.get(parent.parentId)) {
+    if (parent === review) return false;
+  }
+
+  const defaults = {folders: [], questions: []};
+  addDefaultCollections(defaults, databaseReviewCollection, 'defaultDatabaseReviewAdded');
+  const reviewFolder = review ?? defaults.folders[0];
+  const existingIds = new Set(state.questions.map(item => item.id));
+  const existingKeys = new Set(state.questions.map(item => collectionQuestionKey(reviewId, item)).filter(Boolean));
+  const questions = defaults.questions
+    .filter(item => !existingIds.has(item.id) && !existingKeys.has(collectionQuestionKey(reviewId, item)))
+    .map(item => ({...item, folderId: reviewFolder.id, origin: 'default'}));
+  const folders = [
+    ...(!sql ? [{id: sqlId, name: 'SQL'}] : []),
+    ...(!review ? [reviewFolder] : [])
+  ];
+  if (state.folders.length + folders.length > MAX_FOLDERS ||
+      state.questions.length + questions.length > MAX_QUESTIONS) return false;
+
+  reviewFolder.parentId = sql?.id ?? sqlId;
+  state.folders.push(...folders);
+  state.questions.push(...questions);
+  state.databaseReviewInSqlApplied = true;
+  return true;
 }
 
 function stateFromCatalog(catalog, published) {
@@ -111,11 +149,17 @@ function sameValue(left, right) {
 }
 
 export function updateDefaultQuestions(state) {
+  const catalogUpdated = applyDecember8Catalog(state);
+  const databaseReviewUpdated = placeDatabaseReviewInSql(state);
+  return catalogUpdated || databaseReviewUpdated;
+}
+
+function applyDecember8Catalog(state) {
   if (state.december8CatalogApplied) return false;
 
   const previous = stateFromCatalog(defaultStudyData, false);
   updatePreviousDefaultQuestions(previous);
-  const published = initialState();
+  const published = stateFromCatalog(december8Catalog, true);
   const previousQuestions = new Map(previous.questions.map(item => [item.id, item]));
   const currentQuestions = new Map(state.questions.map(item => [item.id, item]));
   const publishedQuestions = new Map(published.questions.map(item => [item.id, item]));
@@ -755,6 +799,7 @@ export function normalizeState(data) {
   });
   return {
     version: 1,
+    databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
     decemberCatalogApplied: data.decemberCatalogApplied === true,
     customFolderOrder: data.customFolderOrder === true,

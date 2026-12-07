@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261208-catalog';
+} from './model.mjs?v=20261208-sql-review';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-catalog';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-catalog';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-catalog';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-sql-review';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -2045,6 +2045,7 @@ function restoreBackup(input) {
       const hasAndroid = study.folders.some(folder => folder.name.normalize('NFKC').toLowerCase() === 'android');
       Object.assign(current, study, {
         december8CatalogApplied: true,
+        databaseReviewInSqlApplied: true,
         decemberCatalogApplied: true,
         defaultVolumesAdded: true, defaultFirstTermAdded: true, defaultVolumeContentAdded: true,
         defaultVolumeLinksRestored: true, defaultVol7Added: true, defaultDatabaseAdded: true, defaultDatabaseFunctionsAdded: true,
