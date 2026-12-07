@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261206-mixed-mock-test';
+} from './model.mjs?v=20261208-catalog';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -14,9 +14,9 @@ import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidat
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
 import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
-import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-shared-pdf-removal';
-import {defaultMaterials} from './default-materials.mjs?v=20261208-shared-pdf-removal';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-shared-pdf-removal';
+import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-catalog';
+import {defaultMaterials} from './default-materials.mjs?v=20261208-catalog';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-catalog';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -127,10 +127,7 @@ function load() {
       storageFailed = true;
     }
   }
-  if (!state.decemberCatalogApplied || !state.defaultVolumesAdded || !state.defaultFirstTermAdded || !state.defaultVol7Added ||
-      !state.defaultDatabaseAdded || !state.defaultDatabaseFunctionsAdded || !state.defaultDatabaseReviewAdded ||
-      !state.defaultMockTestAdded ||
-      !state.defaultDatabasePredictionAdded || state.defaultAndroidVersion !== ANDROID_DEFAULT_VERSION) {
+  if (!state.december8CatalogApplied) {
     toast('保存上限に達しているため、初期フォルダを追加できませんでした。');
   }
   updateSaveIndicator();
@@ -182,22 +179,30 @@ function orderedFolders(current = state) {
   return foldersInDisplayOrder(current);
 }
 
+function childFolders(parentId, folders = orderedFolders()) {
+  return folders.filter(folder => (folder.parentId ?? null) === parentId);
+}
+
 function toggleFolderSorting() {
-  if (viewName !== 'folders') return;
+  if (viewName !== 'folders' && viewName !== 'folder') return;
   sortingFolders = !sortingFolders;
   render();
   $('[data-action="sort-folders"]', view)?.focus({preventScroll: true});
 }
 
 function moveFolderPosition(id, direction) {
-  if (viewName !== 'folders' || !sortingFolders || (direction !== -1 && direction !== 1)) return;
+  if (!sortingFolders || (direction !== -1 && direction !== 1)) return;
+  const parentId = viewName === 'folder' ? folderId : null;
   const moved = change(current => {
     const folders = orderedFolders(current);
-    const position = folders.findIndex(folder => folder.id === id);
+    const siblings = childFolders(parentId, folders);
+    const position = siblings.findIndex(folder => folder.id === id);
     const sibling = position + direction;
-    if (position < 0 || sibling < 0 || sibling >= folders.length) return false;
+    if (position < 0 || sibling < 0 || sibling >= siblings.length) return false;
 
-    [folders[position], folders[sibling]] = [folders[sibling], folders[position]];
+    const from = folders.indexOf(siblings[position]);
+    const to = folders.indexOf(siblings[sibling]);
+    [folders[from], folders[to]] = [folders[to], folders[from]];
     current.folders = folders;
     current.customFolderOrder = true;
     return true;
@@ -239,7 +244,7 @@ function go(name, nextFolderId = null, listFilters = {}) {
     return go('materials');
   }
   resetExamPractice();
-  if (name !== 'folders') sortingFolders = false;
+  if (name !== viewName || nextFolderId !== folderId) sortingFolders = false;
   viewName = name;
   folderId = nextFolderId;
   practiceOrder = [];
@@ -431,8 +436,12 @@ function listLayout(isHome) {
     done: '「できた」と記録した問題やサイトです。'
   };
   const inFolder = viewName === 'folder';
+  const parentId = inFolder ? state.folders.find(folder => folder.id === folderId)?.parentId : null;
+  const children = inFolder ? childFolders(folderId) : [];
   return `
-    ${inFolder ? '<button type="button" class="button secondary back" data-view="folders">フォルダ一覧</button>' : ''}
+    ${inFolder ? parentId
+      ? `<button type="button" class="button secondary back" data-action="open-folder" data-id="${markup(parentId)}">${markup(folderName(parentId))}へ戻る</button>`
+      : '<button type="button" class="button secondary back" data-view="folders">フォルダ一覧</button>' : ''}
     ${isHome ? '' : `<div class="intro${inFolder ? ' folder-intro' : ''}">
       <div><h1 tabindex="-1">${inFolder ? markup(folderName(folderId)) : categoryNames[viewName]}</h1>
         ${descriptions[viewName] ? `<p>${descriptions[viewName]}</p>` : ''}</div>
@@ -440,9 +449,14 @@ function listLayout(isHome) {
         <button type="button" class="button primary" data-action="start-folder-quiz" disabled>ランダム出題</button>
         <button type="button" class="button secondary" data-action="folder-materials">${icon('book')}資料</button>
         <button type="button" class="button secondary" data-action="rename-folder">${icon('edit')}名前を変更</button>
+        <button type="button" class="button secondary" data-action="new-folder">${icon('add')}サブフォルダを作成</button>
         <button type="button" class="button danger" data-action="delete-folder">${icon('delete')}フォルダを削除</button>
       </div>` : ''}
     </div>`}
+    ${children.length ? `<section class="folder-children" aria-label="サブフォルダ">
+      <div class="list-head"><h2>サブフォルダ</h2>${folderSortButton(children)}</div>
+      ${folderCards(children)}
+    </section>` : ''}
     <section aria-label="問題を探す">
       <div class="list-head">
         ${isHome ? '<h2>問題一覧</h2>' : '<span></span>'}
@@ -584,13 +598,19 @@ function updateQuestionSelection() {
   $('[data-action="delete-selected-questions"]', view).disabled = !selected.some(input => input.dataset.kind === 'question');
 }
 
-function foldersPage() {
-  const folders = orderedFolders();
+function folderSortButton(folders) {
+  return folders.length > 1 || sortingFolders ? `<button type="button" class="button secondary" data-action="sort-folders"
+    aria-pressed="${sortingFolders}">${sortingFolders ? '完了' : '並び替え'}</button>` : '';
+}
+
+function folderCards(folders) {
   const totals = new Map();
   for (const item of state.questions) totals.set(item.folderId, (totals.get(item.folderId) || 0) + 1);
+  const counts = new Map();
+  for (const item of state.folders) counts.set(item.parentId, (counts.get(item.parentId) || 0) + 1);
   const cards = folders.map(({id, name}, index) => `<li class="folder-tile">
     <button type="button" class="folder-card" data-action="open-folder" data-id="${markup(id)}">
-      ${icon('folder', 'stat-icon')}<span><strong>${markup(name)}</strong><small>${totals.get(id) || 0} 件</small></span>
+      ${icon('folder', 'stat-icon')}<span><strong>${markup(name)}</strong><small>${counts.has(id) ? `${counts.get(id)} フォルダ · ` : ''}${totals.get(id) || 0} 件</small></span>
     </button>
     ${sortingFolders ? `<div class="folder-order-controls">
       <button type="button" class="button secondary" data-action="move-folder-position" data-id="${markup(id)}" data-direction="-1"
@@ -601,17 +621,22 @@ function foldersPage() {
       data-action="delete-folder" data-id="${markup(id)}" aria-haspopup="dialog"
       aria-label="${markup(name)}を削除">削除</button>`}
   </li>`).join('');
+  return cards ? `<ul class="folder-grid${sortingFolders ? ' folder-grid-sorting' : ''}">${cards}</ul>`
+    : '<p class="empty">フォルダはまだありません。</p>';
+}
+
+function foldersPage() {
+  const folders = childFolders(null);
   return `
     <div class="intro">
       <div><h1 tabindex="-1">フォルダ</h1><p>名前を付けたフォルダに、問題やサイトをまとめられます。</p></div>
       <div class="folder-actions">
-        ${folders.length > 1 || sortingFolders ? `<button type="button" class="button secondary" data-action="sort-folders"
-          aria-pressed="${sortingFolders}">${sortingFolders ? '完了' : '並び替え'}</button>` : ''}
+        ${folderSortButton(folders)}
         <button type="button" class="button secondary" data-view="materials">${icon('book')}資料を開く</button>
         <button type="button" class="button primary" data-action="new-folder">${icon('add')}フォルダを作成</button>
       </div>
     </div>
-    ${cards ? `<ul class="folder-grid${sortingFolders ? ' folder-grid-sorting' : ''}">${cards}</ul>` : '<p class="empty">フォルダはまだありません。</p>'}`;
+    ${folderCards(folders)}`;
 }
 
 function materialsPage() {
@@ -1778,7 +1803,8 @@ function openManagement(kind, id, confirm = false) {
   const title = confirm ? `「${name}」を削除しますか？` : '項目を管理';
   const description = confirm
     ? kind === 'folder'
-      ? '中の問題やサイトは「問題一覧」に、ファイルはメニューの「資料」に残ります。メモや進捗も引き継がれます。'
+      ? '中の問題やサイトは「問題一覧」に、ファイルはメニューの「資料」に残ります。メモや進捗も引き継がれます。' +
+        (childFolders(id).length ? ' サブフォルダは一つ上の階層に移ります。' : '')
       : 'この項目のメモ、下書き、解き直し履歴も削除されます。'
     : name;
   showManagementDialog(title, description, confirm);
@@ -1864,14 +1890,20 @@ function confirmDeletion() {
   }
   if (kind === 'folder') {
     const removed = change(current => {
-      if (!current.folders.some(folder => folder.id === id)) return false;
+      const deleted = current.folders.find(folder => folder.id === id);
+      if (!deleted) return null;
+      for (const folder of childFolders(id, current.folders)) {
+        if (deleted.parentId) folder.parentId = deleted.parentId;
+        else delete folder.parentId;
+      }
       current.folders = current.folders.filter(folder => folder.id !== id);
       for (const question of current.questions) {
         if (question.folderId === id) question.folderId = null;
       }
-      return true;
+      return deleted;
     });
-    go('folders');
+    if (removed?.parentId) go('folder', removed.parentId);
+    else go('folders');
     return toast(removed ? 'フォルダを削除しました。' : 'フォルダが見つかりませんでした。');
   }
 
@@ -1911,7 +1943,10 @@ function submitFolder(event) {
       return {error: error.message};
     }
     if (existing) existing.name = folder.name;
-    else current.folders.push(folder);
+    else {
+      if (viewName === 'folder' && current.folders.some(item => item.id === folderId)) folder.parentId = folderId;
+      current.folders.push(folder);
+    }
     return {id: folder.id};
   });
   if (result.error) {
@@ -2009,6 +2044,7 @@ function restoreBackup(input) {
     change(current => {
       const hasAndroid = study.folders.some(folder => folder.name.normalize('NFKC').toLowerCase() === 'android');
       Object.assign(current, study, {
+        december8CatalogApplied: true,
         decemberCatalogApplied: true,
         defaultVolumesAdded: true, defaultFirstTermAdded: true, defaultVolumeContentAdded: true,
         defaultVolumeLinksRestored: true, defaultVol7Added: true, defaultDatabaseAdded: true, defaultDatabaseFunctionsAdded: true,

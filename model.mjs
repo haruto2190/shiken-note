@@ -1,11 +1,12 @@
+import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-catalog';
 import {defaultStudyData} from './default-study-data.mjs?v=20261203-volume-extraction';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
 import {defaultFirstTerm} from './default-first-term.mjs';
 import {defaultAndroid} from './default-android.mjs';
 import {previousAndroidItems} from './previous-android.mjs';
 import {defaultDatabase, defaultDatabaseFunctions} from './default-database.mjs';
-import {databaseReviewCollection, databaseReviewFolderName} from './default-database-review.mjs';
-import {mockTestCollection, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
+import {databaseReviewCollection} from './default-database-review.mjs';
+import {mockTestCollection} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 import {defaultDatabasePrediction} from './default-database-prediction.mjs';
 import {canUpgradeExamImages, examQuestionKey, normalizeExamImages} from './exam-import.mjs';
 
@@ -60,7 +61,7 @@ const extractedVolumeQuestions = new Map(defaultStudyData.questions
   .filter(item => item.question && /^default-vol[2-5]$/u.test(item.folderId))
   .map(item => [examQuestionKey(item.source), item]));
 
-const defaultFolderNames = [...defaultStudyData.folders.map(folder => folder.name), databaseReviewFolderName, mockTestFolderName];
+const defaultFolderNames = december8Catalog.folders.map(folder => folder.name);
 const defaultFolderPositions = new Map(defaultFolderNames.map((name, index) => [name, index]));
 
 export function foldersInDisplayOrder({folders, customFolderOrder}) {
@@ -71,11 +72,16 @@ export function foldersInDisplayOrder({folders, customFolderOrder}) {
 }
 
 export function initialState() {
-  // Fresh installations start from the prepared catalog. Older saved states
-  // still use their original migration flags when loaded from a backup or account.
-  const state = normalizeState({
+  return stateFromCatalog(december8Catalog, true);
+}
+
+function stateFromCatalog(catalog, published) {
+  return normalizeState({
     version: 1,
-    customFolderOrder: false,
+    customFolderOrder: published,
+    december8CatalogApplied: published,
+    defaultDatabaseReviewAdded: published,
+    defaultMockTestAdded: published,
     decemberCatalogApplied: true,
     defaultVolumesAdded: true,
     defaultVolumeContentAdded: true,
@@ -92,12 +98,72 @@ export function initialState() {
     defaultDatabasePredictionRenamed: true,
     defaultDatabasePredictionArranged: true,
     legacyDefaultsRemoved: true,
-    folders: defaultStudyData.folders,
-    questions: defaultStudyData.questions.map(item => ({...item, origin: 'default'}))
+    folders: catalog.folders,
+    questions: catalog.questions.map(item => ({...item, origin: 'default'}))
   });
-  addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
-  addDefaultCollections(state, mockTestCollection, 'defaultMockTestAdded');
-  return state;
+}
+
+const catalogQuestionFields = ['kind', 'question', 'source', 'folderId', 'subject', 'title', 'answer',
+  'multipleChoice', 'examImages'];
+
+function sameValue(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+export function updateDefaultQuestions(state) {
+  if (state.december8CatalogApplied) return false;
+
+  const previous = stateFromCatalog(defaultStudyData, false);
+  updatePreviousDefaultQuestions(previous);
+  const published = initialState();
+  const previousQuestions = new Map(previous.questions.map(item => [item.id, item]));
+  const currentQuestions = new Map(state.questions.map(item => [item.id, item]));
+  const publishedQuestions = new Map(published.questions.map(item => [item.id, item]));
+
+  const questions = published.questions.map(item => {
+    const current = currentQuestions.get(item.id);
+    if (!current) return item;
+    const original = previousQuestions.get(item.id);
+    if (!original || current.origin === 'personal') return current;
+    const updated = {...current};
+    for (const field of catalogQuestionFields) {
+      if (sameValue(current[field], original[field])) {
+        if (item[field] === undefined) delete updated[field];
+        else updated[field] = item[field];
+      }
+    }
+    return updated;
+  });
+  for (const item of state.questions) {
+    if (publishedQuestions.has(item.id)) continue;
+    const original = previousQuestions.get(item.id);
+    const hasProgress = item.note || item.draft || item.history.length || item.starred ||
+      item.completed || item.openedAt || item.sourceOpenedAt;
+    if (!original || item.origin === 'personal' || hasProgress ||
+        catalogQuestionFields.some(field => !sameValue(item[field], original[field]))) questions.push(item);
+  }
+
+  const currentFolders = new Map(state.folders.map(folder => [folder.id, folder]));
+  const previousFolders = new Map(previous.folders.map(folder => [folder.id, folder]));
+  const publishedFolderIds = new Set(published.folders.map(folder => folder.id));
+  const occupiedFolders = new Set(questions.map(item => item.folderId));
+  const parents = new Set(state.folders.map(folder => folder.parentId));
+  const folders = published.folders.map(folder => {
+    const current = currentFolders.get(folder.id);
+    if (!current) return folder;
+    const original = previousFolders.get(folder.id);
+    return {...folder, name: current.name === original?.name ? folder.name : current.name,
+      ...((current.parentId ?? null) !== (original?.parentId ?? null) ? {parentId: current.parentId} : {})};
+  });
+  for (const folder of state.folders) {
+    if (publishedFolderIds.has(folder.id)) continue;
+    if (previousFolders.get(folder.id)?.name !== folder.name || occupiedFolders.has(folder.id) ||
+        parents.has(folder.id) || folder.parentId) folders.push(folder);
+  }
+  if (folders.length > MAX_FOLDERS || questions.length > MAX_QUESTIONS) return false;
+
+  Object.assign(state, normalizeState({...published, folders, questions, lastId: state.lastId}));
+  return true;
 }
 
 function volumeName(name) {
@@ -143,7 +209,7 @@ export function removeLegacyDefaultQuestions(state) {
   return true;
 }
 
-export function updateDefaultQuestions(state) {
+function updatePreviousDefaultQuestions(state) {
   const legacyUpdated = applyLegacyDefaults(state);
   const catalogUpdated = applyDecemberCatalog(state);
   const reviewAdded = addDefaultCollections(state, databaseReviewCollection, 'defaultDatabaseReviewAdded');
@@ -626,8 +692,21 @@ export function normalizeState(data) {
     const name = string(item?.name, FOLDER_NAME_LENGTH).trim();
     if (!id || folderIds.has(id) || !name) throw new Error('フォルダデータの形式が正しくありません。');
     folderIds.add(id);
-    return {id, name};
+    const parentId = string(item?.parentId, 100);
+    return parentId ? {id, name, parentId} : {id, name};
   });
+  const foldersById = new Map(folders.map(folder => [folder.id, folder]));
+  for (const folder of folders) {
+    if (!foldersById.has(folder.parentId)) delete folder.parentId;
+    const ancestors = new Set([folder.id]);
+    for (let parent = foldersById.get(folder.parentId); parent; parent = foldersById.get(parent.parentId)) {
+      if (ancestors.has(parent.id)) {
+        delete folder.parentId;
+        break;
+      }
+      ancestors.add(parent.id);
+    }
+  }
   const ids = new Set();
   const questions = data.questions.map(item => {
     const id = string(item?.id, 100);
@@ -676,6 +755,7 @@ export function normalizeState(data) {
   });
   return {
     version: 1,
+    december8CatalogApplied: data.december8CatalogApplied === true,
     decemberCatalogApplied: data.decemberCatalogApplied === true,
     customFolderOrder: data.customFolderOrder === true,
     defaultVolumesAdded: data.defaultVolumesAdded === true,

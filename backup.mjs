@@ -1,5 +1,5 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261206-mixed-mock-test';
-import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-shared-pdf-removal';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-catalog';
+import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-catalog';
 
 const maxStudySize = 12 * 1024 * 1024;
 const maxArchiveSize = 100 * 1024 * 1024;
