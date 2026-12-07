@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=20261204-first-term-guides';
+import {defaultMaterials} from './default-materials.mjs?v=20261208-shared-pdf-removal';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 
