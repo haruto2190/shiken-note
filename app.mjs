@@ -1,9 +1,9 @@
 import {
   STORAGE_KEY, MAX_QUESTIONS, MAX_FOLDERS, CHOICE_LABELS, ANDROID_DEFAULT_VERSION,
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
-  updateDefaultQuestions, questionOrigin,
+  updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261208-first-term-review';
+} from './model.mjs?v=20261208-child-folder-dedup';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-catalog';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-catalog';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-first-term-review';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-child-folder-dedup';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -1574,6 +1574,12 @@ function validatedFolder(current, name, id = null) {
   return {id: id ?? crypto.randomUUID(), name};
 }
 
+function childFolderQuestionKeys(current, folder, excludedId = null) {
+  if (!folder?.parentId) return null;
+  return new Set(current.questions.filter(item => item.folderId === folder.id && item.id !== excludedId)
+    .map(questionDuplicateKey).filter(Boolean));
+}
+
 async function saveCandidates(items, source, subjectName, kind = 'question') {
   const selection = $('#import-folder').value;
   const newFolderName = $('#import-folder-name').value.trim();
@@ -1588,9 +1594,13 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
     if (targetFolderId !== null && !newFolder && !current.folders.some(item => item.id === targetFolderId)) {
       return {error: '選んだフォルダが見つかりません。'};
     }
+    const targetFolder = newFolder ?? current.folders.find(folder => folder.id === targetFolderId);
+    const questionKeys = childFolderQuestionKeys(current, targetFolder, editId);
     if (editId) {
       const question = current.questions.find(item => item.id === editId);
       if (!question) return {error: '編集する項目が見つかりませんでした。'};
+      const key = questionDuplicateKey({...question, ...items[0], source, multipleChoice: items[0].multipleChoice});
+      if (questionKeys?.has(key)) return {error: '同じ問題が選んだフォルダにあります。'};
       if (question.source !== source) question.sourceOpenedAt = null;
       Object.assign(question, items[0], {origin: questionOrigin(question), subject: subjectName, source, folderId: targetFolderId});
       if (!items[0].multipleChoice) delete question.multipleChoice;
@@ -1601,6 +1611,7 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
       return {added: 1, edited: true};
     }
     let skipped = 0;
+    let duplicates = 0;
     const created = [];
     const openedAt = kind === 'site' ? new Date().toISOString() : null;
     for (const {title, question, answer, source: specificSource, multipleChoice, examImages} of items) {
@@ -1610,10 +1621,16 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
       };
       const images = normalizeExamImages({...entry, examImages});
       if (images.length) entry.examImages = images;
+      const key = questionDuplicateKey(entry);
+      if (questionKeys?.has(key)) {
+        duplicates++;
+        continue;
+      }
       if (current.questions.length + created.length >= MAX_QUESTIONS) {
         skipped++;
         continue;
       }
+      if (key) questionKeys?.add(key);
       created.push({
         ...entry, id: crypto.randomUUID(), origin: 'personal',
         history: [], note: '', draft: '', demo: false, starred: false, completed: false, openedAt, sourceOpenedAt: openedAt
@@ -1624,10 +1641,11 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
       current.questions.unshift(...created);
       if (kind === 'site') current.lastId = created[0].id;
     }
-    return {added: created.length, skipped, targetFolderId};
+    return {added: created.length, skipped, duplicates, targetFolderId};
   });
   if (result.error) return importMessage(result.error, true);
   if (!result.added) {
+    if (result.duplicates && !result.skipped) return importMessage('同じ問題が選んだフォルダにあります。', true);
     return importMessage(result.skipped
       ? '保存できる問題とサイトは合わせて最大1,000件です。'
       : '追加する問題が見つかりませんでした。', true);
@@ -1653,7 +1671,8 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
   }
   toast([
     result.added ? `${result.added}問を追加しました。` : '',
-    result.skipped ? `上限により ${result.skipped}問は追加できませんでした。` : ''
+    result.skipped ? `上限により ${result.skipped}問は追加できませんでした。` : '',
+    result.duplicates ? `重複する${result.duplicates}件はスキップしました。` : ''
   ].filter(Boolean).join(' '));
 }
 
@@ -1837,14 +1856,22 @@ function submitQuestionMove(event) {
   const result = change(current => {
     const folder = current.folders.find(item => item.id === destination);
     if (!folder) return null;
+    const questionKeys = childFolderQuestionKeys(current, folder);
     let moved = 0;
+    let duplicates = 0;
     for (const item of current.questions) {
       if (movingItemIds.has(item.id) && item.folderId !== destination) {
+        const key = questionDuplicateKey(item);
+        if (questionKeys?.has(key)) {
+          duplicates++;
+          continue;
+        }
+        if (key) questionKeys?.add(key);
         item.folderId = destination;
         moved++;
       }
     }
-    return {name: folder.name, moved};
+    return {name: folder.name, moved, duplicates};
   });
   if (!result) {
     const message = $('#move-items-message');
@@ -1853,12 +1880,13 @@ function submitQuestionMove(event) {
     return;
   }
   moveDialog.close();
+  const duplicateMessage = result.duplicates ? `移動先と重複する${result.duplicates}件は元のフォルダに残しました。` : '';
   if (!result.moved) {
     render();
-    return toast('移動する項目が見つかりませんでした。');
+    return toast(duplicateMessage || '移動する項目が見つかりませんでした。');
   }
   go('folder', destination);
-  toast(`${result.moved}件を「${result.name}」へ移動しました。`);
+  toast(`${result.moved}件を「${result.name}」へ移動しました。${duplicateMessage}`);
 }
 
 function openQuestionDeletion() {

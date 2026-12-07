@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-first-term-review';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-child-folder-dedup';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-catalog';
 
 const maxStudySize = 12 * 1024 * 1024;

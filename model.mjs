@@ -63,14 +63,7 @@ const extractedVolumeQuestions = new Map(defaultStudyData.questions
 
 const defaultFolderNames = december8Catalog.folders.map(folder => folder.name);
 const defaultFolderPositions = new Map(defaultFolderNames.map((name, index) => [name, index]));
-const firstTermReviewFolder = december8Catalog.folders.find(folder => folder.name === '前期確認問題vol1~vol5');
-const firstTermReviewQuestions = december8Catalog.questions.filter(item => item.folderId === firstTermReviewFolder.id);
-const firstTermReviewIds = new Map();
-for (const item of firstTermReviewQuestions) {
-  const key = examQuestionKey(item.source);
-  if (!firstTermReviewIds.has(key)) firstTermReviewIds.set(key, new Set());
-  firstTermReviewIds.get(key).add(item.id);
-}
+const defaultQuestionIds = new Set(december8Catalog.questions.map(item => item.id));
 
 export function foldersInDisplayOrder({folders, customFolderOrder}) {
   if (customFolderOrder) return [...folders];
@@ -82,7 +75,7 @@ export function foldersInDisplayOrder({folders, customFolderOrder}) {
 export function initialState() {
   const state = stateFromCatalog(december8Catalog, true);
   placeDatabaseReviewInSql(state);
-  state.firstTermReviewDuplicatesRepaired = true;
+  mergeDuplicateChildQuestions(state);
   return state;
 }
 
@@ -160,57 +153,71 @@ function sameValue(left, right) {
 export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
-  const firstTermReviewUpdated = repairFirstTermReviewDuplicates(state);
-  return catalogUpdated || databaseReviewUpdated || firstTermReviewUpdated;
+  const duplicatesMerged = mergeDuplicateChildQuestions(state);
+  return catalogUpdated || databaseReviewUpdated || duplicatesMerged;
 }
 
-function repairFirstTermReviewDuplicates(state) {
-  if (state.firstTermReviewDuplicatesRepaired) return false;
+export function questionDuplicateKey(item) {
+  const exam = examQuestionKey(item.source);
+  if (exam) return JSON.stringify(['exam', exam]);
+  if (item.kind !== 'question' || !item.question.trim()) return null;
+  const text = value => value.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  const choices = item.multipleChoice?.choices.map(text).sort() ?? [];
+  return JSON.stringify(['question', text(item.question), choices]);
+}
 
-  const folderNameKey = name => name.normalize('NFKC').toLowerCase().replace(/\s+/gu, '').replace(/〜/gu, '~');
-  const targetName = folderNameKey(firstTermReviewFolder.name);
+function mergeDuplicateChildQuestions(state) {
+  const childFolders = new Set(state.folders.filter(folder => folder.parentId).map(folder => folder.id));
+  const groups = new Map();
+  for (const item of state.questions) {
+    if (!childFolders.has(item.folderId)) continue;
+    const key = questionDuplicateKey(item);
+    if (!key) continue;
+    const groupKey = JSON.stringify([item.folderId, key]);
+    if (!groups.has(groupKey)) groups.set(groupKey, []);
+    groups.get(groupKey).push(item);
+  }
+
   const removed = new Map();
-  for (const folder of state.folders) {
-    if (folder.id !== firstTermReviewFolder.id && folderNameKey(folder.name) !== targetName) continue;
-    const items = state.questions.filter(item => item.folderId === folder.id);
-    if (items.length <= firstTermReviewQuestions.length) continue;
-
-    const bySource = new Map();
-    for (const item of items) {
-      if (item.kind !== 'question') continue;
-      const key = examQuestionKey(item.source);
-      if (!firstTermReviewIds.has(key)) continue;
-      if (!bySource.has(key)) bySource.set(key, []);
-      bySource.get(key).push(item);
-    }
-
-    for (const [key, copies] of bySource) {
-      const originalIds = firstTermReviewIds.get(key);
-      if (copies.length <= originalIds.size) continue;
-      copies.sort((a, b) => Number(originalIds.has(b.id)) - Number(originalIds.has(a.id)));
-      const keep = copies.slice(0, originalIds.size);
-      for (const [index, copy] of copies.slice(originalIds.size).entries()) {
-        const item = keep[index % keep.length];
-        const note = [...new Set([item.note, copy.note].filter(Boolean))].join('\n\n');
-        const draft = [...new Set([item.draft, copy.draft].filter(Boolean))].join('\n\n');
-        if (note.length > 12000 || draft.length > 8000) continue;
-
-        const attempts = new Map([...item.history, ...copy.history].map(attempt => [
-          JSON.stringify([attempt.date, attempt.outcome, attempt.response, attempt.choiceLabel]), attempt
-        ]));
-        const history = [...attempts.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).slice(-MAX_HISTORY);
-        const newest = (a, b) => a && (!b || Date.parse(a) >= Date.parse(b)) ? a : b;
-        Object.assign(item, {note, draft, history,
-          openedAt: newest(item.openedAt, copy.openedAt),
-          sourceOpenedAt: newest(item.sourceOpenedAt, copy.sourceOpenedAt)});
-        if (statusOf(item) === 'new') setStatus(item, statusOf(copy));
-        removed.set(copy.id, item.id);
-      }
+  for (const copies of groups.values()) {
+    if (copies.length < 2) continue;
+    const primary = copies.find(item => defaultQuestionIds.has(item.id) && item.kind === 'question') ??
+      copies.find(item => item.kind === 'question' && item.question.trim()) ??
+      copies.find(item => item.kind === 'question') ?? copies[0];
+    for (const copy of copies) {
+      if (copy !== primary && mergeChildQuestionProgress(primary, copy)) removed.set(copy.id, primary.id);
     }
   }
+  if (!removed.size) return false;
   state.questions = state.questions.filter(item => !removed.has(item.id));
   state.lastId = removed.get(state.lastId) ?? state.lastId;
-  state.firstTermReviewDuplicatesRepaired = true;
+  return true;
+}
+
+function mergeChildQuestionProgress(item, copy) {
+  const note = [...new Set([item.note, copy.note].filter(Boolean))].join('\n\n');
+  const draft = [...new Set([item.draft, copy.draft].filter(Boolean))].join('\n\n');
+  if (note.length > 12000 || draft.length > 8000) return false;
+
+  if (!item.question.trim() && copy.question.trim()) {
+    item.question = copy.question;
+    item.answer = copy.answer;
+    if (copy.examImages?.length) item.examImages = copy.examImages;
+    if (copy.multipleChoice) item.multipleChoice = copy.multipleChoice;
+  } else if (!item.answer && copy.answer && item.question === copy.question) {
+    item.answer = copy.answer;
+    if (copy.examImages?.length) item.examImages = copy.examImages;
+  }
+
+  const attempts = new Map([...item.history, ...copy.history].map(attempt => [
+    JSON.stringify([attempt.date, attempt.outcome, attempt.response, attempt.choiceLabel]), attempt
+  ]));
+  const history = [...attempts.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).slice(-MAX_HISTORY);
+  const newest = (a, b) => a && (!b || Date.parse(a) >= Date.parse(b)) ? a : b;
+  Object.assign(item, {note, draft, history,
+    openedAt: newest(item.openedAt, copy.openedAt),
+    sourceOpenedAt: newest(item.sourceOpenedAt, copy.sourceOpenedAt)});
+  if (statusOf(item) === 'new') setStatus(item, statusOf(copy));
   return true;
 }
 
@@ -859,7 +866,6 @@ export function normalizeState(data) {
   });
   return {
     version: 1,
-    firstTermReviewDuplicatesRepaired: data.firstTermReviewDuplicatesRepaired === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
     decemberCatalogApplied: data.decemberCatalogApplied === true,
