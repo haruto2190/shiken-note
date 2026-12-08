@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=java-loops-chapter';
+} from './model.mjs?v=java-object-oriented-chapter';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-first-term-vol14';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-first-term-vol14';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=java-loops-chapter';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=java-object-oriented-chapter';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -1762,7 +1762,7 @@ async function submitImport(event) {
         ? correct.split(/[,、]/u).map(value => Number(value) - 1) : [];
       item.multipleChoice = normalizeMultipleChoice({choices, correctIndices});
       if (!item.multipleChoice) {
-        return importMessage('選択肢を2〜6個入力し、正解の行番号をカンマで区切って入力してください。', true);
+        return importMessage('選択肢を2〜7個入力し、正解の行番号をカンマで区切って入力してください。', true);
       }
     }
     return saveCandidates([item], url, subjectName);

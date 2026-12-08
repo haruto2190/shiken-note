@@ -1,3 +1,4 @@
+import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-chapter';
 import {javaLoopsFolder, javaLoopsQuestions} from './default-java-loops.mjs?v=java-loops-chapter';
 import {javaOperatorsFolder, javaOperatorsQuestions} from './default-java-operators.mjs?v=java-branching-chapter';
 import {javaDataFolder, javaDataQuestions} from './default-java-data.mjs?v=java-data-chapter';
@@ -18,7 +19,7 @@ export const MAX_QUESTIONS = 1000;
 export const MAX_FOLDERS = 100;
 export const FOLDER_NAME_LENGTH = 40;
 export const CHOICE_LABELS = ['ア', 'イ', 'ウ', 'エ'];
-export const CHECKBOX_CHOICE_LABELS = [...CHOICE_LABELS, 'オ', 'カ'];
+export const CHECKBOX_CHOICE_LABELS = [...CHOICE_LABELS, 'オ', 'カ', 'キ'];
 export const ANDROID_DEFAULT_VERSION = 3;
 const MAX_CHOICE_LENGTH = 1600;
 const MAX_HISTORY = 100;
@@ -177,7 +178,8 @@ function addJavaChapters(state) {
   const operatorsAdded = addJavaChapter(state, parent, javaOperatorsFolder, javaOperatorsQuestions.slice(0, 8), 'javaOperatorsChapterAdded');
   const branchingAdded = addJavaChapter(state, parent, javaOperatorsFolder, javaOperatorsQuestions.slice(8), 'javaBranchingAdded');
   const loopsAdded = addJavaChapter(state, parent, javaLoopsFolder, javaLoopsQuestions, 'javaLoopsChapterAdded');
-  return dataAdded || operatorsAdded || branchingAdded || loopsAdded;
+  const objectOrientedAdded = addJavaChapter(state, parent, javaObjectOrientedFolder, javaObjectOrientedQuestions, 'javaObjectOrientedChapterAdded');
+  return dataAdded || operatorsAdded || branchingAdded || loopsAdded || objectOrientedAdded;
 }
 
 function addJavaChapter(state, parent, chapter, questions, flag) {
@@ -950,6 +952,7 @@ export function normalizeState(data) {
     javaOperatorsChapterAdded: data.javaOperatorsChapterAdded === true,
     javaBranchingAdded: data.javaBranchingAdded === true,
     javaLoopsChapterAdded: data.javaLoopsChapterAdded === true,
+    javaObjectOrientedChapterAdded: data.javaObjectOrientedChapterAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
