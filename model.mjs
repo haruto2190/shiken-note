@@ -1,4 +1,4 @@
-import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-interface-single-answer';
+import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-answer-key';
 import {javaLoopsFolder, javaLoopsQuestions} from './default-java-loops.mjs?v=java-loops-chapter';
 import {javaOperatorsFolder, javaOperatorsQuestions} from './default-java-operators.mjs?v=java-branching-chapter';
 import {javaDataFolder, javaDataQuestions} from './default-java-data.mjs?v=java-data-chapter';
@@ -163,24 +163,37 @@ export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
   const javaChapterAdded = addJavaChapters(state);
-  const javaInterfaceQuestionCorrected = correctJavaInterfaceQuestion(state);
+  const javaObjectOrientedQuestionsCorrected = correctJavaObjectOrientedQuestions(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
   const volumeContentRestored = restoreVolumeQuestionContent(state);
   return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored ||
-    javaChapterAdded || javaInterfaceQuestionCorrected;
+    javaChapterAdded || javaObjectOrientedQuestionsCorrected;
 }
 
-function correctJavaInterfaceQuestion(state) {
-  const id = 'default-java-object-oriented-12';
-  const current = state.questions.find(item => item.id === id && item.origin === 'default');
-  if (current?.question !== '現在の Java のインタフェースに関する説明として、誤っているものを選びなさい。') return false;
-  const revised = javaObjectOrientedQuestions.find(item => item.id === id);
-  if (!sameValue(current.multipleChoice, {...revised.multipleChoice, correctIndices: [1, 3]})) return false;
-  current.question = revised.question;
-  current.answer = revised.answer;
-  current.multipleChoice = structuredClone(revised.multipleChoice);
-  return true;
+const javaObjectOrientedCorrections = [
+  [2, '従業員の情報を表す Employee クラスがある。正しくカプセル化されるように修正するにはどうすればよいか。', [0, 1]],
+  [11, '外部に必要な操作だけを公開し、フィールドや実装の詳細を隠す方法を選びなさい。', [0, 1, 2]],
+  [12, '現在の Java のインタフェースに関する説明として、誤っているものを選びなさい。', [1, 3]]
+];
+
+function correctJavaObjectOrientedQuestions(state) {
+  let changed = false;
+  for (const [number, previousPrompt, previousIndices] of javaObjectOrientedCorrections) {
+    const id = `${javaObjectOrientedFolder.id}-${number}`;
+    const revised = javaObjectOrientedQuestions.find(item => item.id === id);
+    const current = state.questions.find(item => item.id === id && item.origin === 'default');
+    const promptLength = revised.question.split('\n\n', 1)[0].length;
+    const previousQuestion = previousPrompt + revised.question.slice(promptLength);
+    if (current?.question !== previousQuestion ||
+        !sameValue(current.multipleChoice, {...revised.multipleChoice, correctIndices: previousIndices})) continue;
+
+    current.question = revised.question;
+    current.answer = revised.answer;
+    current.multipleChoice = structuredClone(revised.multipleChoice);
+    changed = true;
+  }
+  return changed;
 }
 
 function addJavaChapters(state) {
