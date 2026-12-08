@@ -1,5 +1,4 @@
-import {informationSupplement} from './default-information-supplement.mjs?v=20261208-folder-counts';
-import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-catalog';
+import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-backup-2';
 import {defaultStudyData} from './default-study-data.mjs?v=20261203-volume-extraction';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
 import {defaultFirstTerm} from './default-first-term.mjs';
@@ -74,11 +73,11 @@ export function foldersInDisplayOrder({folders, customFolderOrder}) {
 }
 
 export function initialState() {
-  const state = stateFromCatalog(december8Catalog, true);
-  placeDatabaseReviewInSql(state);
-  mergeDuplicateChildQuestions(state);
-  addInformationSupplement(state);
-  return state;
+  return {
+    ...stateFromCatalog(december8Catalog, true),
+    databaseReviewInSqlApplied: true,
+    informationSupplementApplied: true
+  };
 }
 
 function placeDatabaseReviewInSql(state) {
@@ -165,23 +164,16 @@ function addInformationSupplement(state) {
 
   const folderIds = new Set(state.folders.filter(folder => folder.parentId).map(folder => folder.id));
   const itemIds = new Set(state.questions.map(item => item.id));
-  const catalogById = new Map(december8Catalog.questions.map(item => [item.id, item]));
   const questions = [];
-  for (const [originalId, title, question, choices, correctIndex, answer] of informationSupplement) {
-    const original = catalogById.get(originalId);
-    if (!folderIds.has(original.folderId)) continue;
-    const item = defaultQuestion(`supplement-${originalId}`, original.folderId, {
-      title, question, answer, subject: original.subject, multipleChoice: {choices: [...choices], correctIndex},
-      origin: 'default'
-    });
-    if (itemIds.has(item.id)) continue;
-
+  for (const item of december8Catalog.questions) {
+    if (!item.id.startsWith('supplement-') || !folderIds.has(item.folderId) || itemIds.has(item.id)) continue;
     const existing = state.questions.filter(question => question.folderId === item.folderId);
     const targetSize = december8Catalog.questions.filter(question => question.folderId === item.folderId).length;
     const addedCount = questions.filter(question => question.folderId === item.folderId).length;
+    const key = questionDuplicateKey(item);
     if (existing.length + addedCount >= targetSize ||
-        existing.some(question => questionDuplicateKey(question) === questionDuplicateKey(item))) continue;
-    questions.push(item);
+        existing.some(question => questionDuplicateKey(question) === key)) continue;
+    questions.push(defaultQuestion(item.id, item.folderId, {...structuredClone(item), origin: 'default'}));
   }
   if (state.questions.length + questions.length > MAX_QUESTIONS) return false;
   state.questions.push(...questions);
