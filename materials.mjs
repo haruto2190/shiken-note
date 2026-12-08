@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=20261208-summary-slides';
+import {defaultMaterials} from './default-materials.mjs?v=20261208-library-slides';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 

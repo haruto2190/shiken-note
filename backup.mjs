@@ -1,5 +1,5 @@
 import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-summary-slides';
-import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-summary-slides';
+import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-library-slides';
 
 const maxStudySize = 12 * 1024 * 1024;
 const maxArchiveSize = 100 * 1024 * 1024;

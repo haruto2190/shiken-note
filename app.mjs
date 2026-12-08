@@ -14,9 +14,9 @@ import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidat
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
 import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
-import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-summary-slides';
-import {defaultMaterials} from './default-materials.mjs?v=20261208-summary-slides';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-summary-slides';
+import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-library-slides';
+import {defaultMaterials} from './default-materials.mjs?v=20261208-library-slides';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-library-slides';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -664,7 +664,9 @@ function materialsInScope(library, scope) {
   const inScope = file => scope === undefined || file.folderId === scope;
   const personal = library.filter(inScope);
   const existing = new Set(personal.map(materialIdentity));
-  const shared = defaultMaterials.map(file => {
+  const shared = defaultMaterials.filter(file =>
+    scope === undefined || file.folderId || file.folderName
+  ).map(file => {
     const folder = state.folders.find(item => item.id === file.folderId) ??
       state.folders.find(item => item.name === file.folderName);
     return {...file, folderId: folder?.id ?? file.folderId ?? null};
