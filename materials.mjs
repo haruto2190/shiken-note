@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=20261208-remove-first-term-materials';
+import {defaultMaterials} from './default-materials.mjs?v=20261208-summary-slides';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 

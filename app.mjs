@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261208-backup-2';
+} from './model.mjs?v=20261208-summary-slides';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -14,9 +14,9 @@ import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidat
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
 import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
-import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-remove-first-term-materials';
-import {defaultMaterials} from './default-materials.mjs?v=20261208-remove-first-term-materials';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-remove-first-term-materials';
+import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-summary-slides';
+import {defaultMaterials} from './default-materials.mjs?v=20261208-summary-slides';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-summary-slides';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);

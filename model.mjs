@@ -73,11 +73,13 @@ export function foldersInDisplayOrder({folders, customFolderOrder}) {
 }
 
 export function initialState() {
-  return {
+  const state = {
     ...stateFromCatalog(december8Catalog, true),
     databaseReviewInSqlApplied: true,
     informationSupplementApplied: true
   };
+  restoreVolumeQuestionContent(state);
+  return state;
 }
 
 function placeDatabaseReviewInSql(state) {
@@ -156,7 +158,8 @@ export function updateDefaultQuestions(state) {
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
-  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded;
+  const volumeContentRestored = restoreVolumeQuestionContent(state);
+  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored;
 }
 
 function addInformationSupplement(state) {
@@ -551,7 +554,13 @@ function applyDefaultVol1Content(state) {
 
 function applyDefaultVol2To5Content(state) {
   if (state.defaultVol2To5ContentAdded) return false;
+  restoreVolumeQuestionContent(state);
+  state.defaultVol2To5ContentAdded = true;
+  return true;
+}
 
+function restoreVolumeQuestionContent(state) {
+  let updated = false;
   const folders = new Set(state.folders.filter(folder =>
     extractedVolumePattern.test(volumeName(folder.name))
   ).map(folder => folder.id));
@@ -559,14 +568,16 @@ function applyDefaultVol2To5Content(state) {
     if (!folders.has(item.folderId) && !/^default-vol[2-5]-\d+$/u.test(item.id)) continue;
     const content = extractedVolumeQuestions.get(examQuestionKey(item.source));
     if (!content || !canUpgradeExamImages(item, content)) continue;
+    const images = normalizeExamImages({...item, question: content.question, answer: content.answer,
+      examImages: content.examImages});
+    if (item.question === content.question && item.answer === content.answer && !images.length) continue;
     item.question = content.question;
     item.answer = content.answer;
-    const images = normalizeExamImages({...item, examImages: content.examImages});
     if (images.length) item.examImages = images;
+    updated = true;
   }
 
-  state.defaultVol2To5ContentAdded = true;
-  return true;
+  return updated;
 }
 
 function addDefaultCollections(state, collections, flag, {extendFrom = 0} = {}) {
