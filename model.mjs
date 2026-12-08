@@ -1,4 +1,4 @@
-import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-chapter';
+import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-interface-single-answer';
 import {javaLoopsFolder, javaLoopsQuestions} from './default-java-loops.mjs?v=java-loops-chapter';
 import {javaOperatorsFolder, javaOperatorsQuestions} from './default-java-operators.mjs?v=java-branching-chapter';
 import {javaDataFolder, javaDataQuestions} from './default-java-data.mjs?v=java-data-chapter';
@@ -163,10 +163,24 @@ export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
   const javaChapterAdded = addJavaChapters(state);
+  const javaInterfaceQuestionCorrected = correctJavaInterfaceQuestion(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
   const volumeContentRestored = restoreVolumeQuestionContent(state);
-  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored || javaChapterAdded;
+  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored ||
+    javaChapterAdded || javaInterfaceQuestionCorrected;
+}
+
+function correctJavaInterfaceQuestion(state) {
+  const id = 'default-java-object-oriented-12';
+  const current = state.questions.find(item => item.id === id && item.origin === 'default');
+  if (current?.question !== '現在の Java のインタフェースに関する説明として、誤っているものを選びなさい。') return false;
+  const revised = javaObjectOrientedQuestions.find(item => item.id === id);
+  if (!sameValue(current.multipleChoice, {...revised.multipleChoice, correctIndices: [1, 3]})) return false;
+  current.question = revised.question;
+  current.answer = revised.answer;
+  current.multipleChoice = structuredClone(revised.multipleChoice);
+  return true;
 }
 
 function addJavaChapters(state) {
