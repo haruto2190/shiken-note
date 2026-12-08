@@ -1,3 +1,4 @@
+import {javaOperatorsFolder, javaOperatorsQuestions} from './default-java-operators.mjs?v=java-operators-chapter';
 import {javaDataFolder, javaDataQuestions} from './default-java-data.mjs?v=java-data-chapter';
 import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-backup-2';
 import {defaultStudyData} from './default-study-data.mjs?v=20261203-volume-extraction';
@@ -81,7 +82,7 @@ export function initialState() {
     informationSupplementApplied: true
   };
   restoreVolumeQuestionContent(state);
-  addJavaDataChapter(state);
+  addJavaChapters(state);
   return state;
 }
 
@@ -159,32 +160,39 @@ function sameValue(left, right) {
 export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
-  const javaChapterAdded = addJavaDataChapter(state);
+  const javaChapterAdded = addJavaChapters(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
   const volumeContentRestored = restoreVolumeQuestionContent(state);
   return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored || javaChapterAdded;
 }
 
-function addJavaDataChapter(state) {
-  if (state.javaDataChapterAdded || !state.december8CatalogApplied) return false;
+function addJavaChapters(state) {
+  if (!state.december8CatalogApplied) return false;
   const parent = state.folders.find(folder => folder.id === 'fb9ac03f-8dbf-42d6-b020-1f9da57c6448') ??
     state.folders.find(folder => !folder.parentId && folder.name === '資格対策');
   if (!parent) return false;
-  const existing = state.folders.find(folder => folder.id === javaDataFolder.id) ??
+  const dataAdded = addJavaChapter(state, parent, javaDataFolder, javaDataQuestions, 'javaDataChapterAdded');
+  const operatorsAdded = addJavaChapter(state, parent, javaOperatorsFolder, javaOperatorsQuestions, 'javaOperatorsChapterAdded');
+  return dataAdded || operatorsAdded;
+}
+
+function addJavaChapter(state, parent, chapter, questions, flag) {
+  if (state[flag]) return false;
+  const existing = state.folders.find(folder => folder.id === chapter.id) ??
     state.folders.find(folder => folder.parentId === parent.id &&
-      folder.name.normalize('NFKC') === javaDataFolder.name.normalize('NFKC'));
-  const folder = existing ?? {...javaDataFolder, parentId: parent.id};
+      folder.name.normalize('NFKC') === chapter.name.normalize('NFKC'));
+  const folder = existing ?? {...chapter, parentId: parent.id};
   const ids = new Set(state.questions.map(item => item.id));
   const keys = new Set(state.questions.filter(item => item.folderId === folder.id).map(questionDuplicateKey));
-  const additions = javaDataQuestions.filter(item => !ids.has(item.id) &&
+  const additions = questions.filter(item => !ids.has(item.id) &&
     !keys.has(questionDuplicateKey({...item, kind: 'question'})));
   if ((!existing && state.folders.length >= MAX_FOLDERS) ||
       state.questions.length + additions.length > MAX_QUESTIONS) return false;
 
   if (!existing) state.folders.push(folder);
   for (const item of additions) state.questions.push(defaultQuestion(item.id, folder.id, structuredClone(item)));
-  state.javaDataChapterAdded = true;
+  state[flag] = true;
   return true;
 }
 
@@ -936,6 +944,7 @@ export function normalizeState(data) {
   return {
     version: 1,
     javaDataChapterAdded: data.javaDataChapterAdded === true,
+    javaOperatorsChapterAdded: data.javaOperatorsChapterAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
