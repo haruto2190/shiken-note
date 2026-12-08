@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=java-branching-chapter';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=java-loops-chapter';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-first-term-vol14';
 
 const maxStudySize = 12 * 1024 * 1024;

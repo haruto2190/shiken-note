@@ -1,3 +1,4 @@
+import {javaLoopsFolder, javaLoopsQuestions} from './default-java-loops.mjs?v=java-loops-chapter';
 import {javaOperatorsFolder, javaOperatorsQuestions} from './default-java-operators.mjs?v=java-branching-chapter';
 import {javaDataFolder, javaDataQuestions} from './default-java-data.mjs?v=java-data-chapter';
 import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-backup-2';
@@ -175,7 +176,8 @@ function addJavaChapters(state) {
   const dataAdded = addJavaChapter(state, parent, javaDataFolder, javaDataQuestions, 'javaDataChapterAdded');
   const operatorsAdded = addJavaChapter(state, parent, javaOperatorsFolder, javaOperatorsQuestions.slice(0, 8), 'javaOperatorsChapterAdded');
   const branchingAdded = addJavaChapter(state, parent, javaOperatorsFolder, javaOperatorsQuestions.slice(8), 'javaBranchingAdded');
-  return dataAdded || operatorsAdded || branchingAdded;
+  const loopsAdded = addJavaChapter(state, parent, javaLoopsFolder, javaLoopsQuestions, 'javaLoopsChapterAdded');
+  return dataAdded || operatorsAdded || branchingAdded || loopsAdded;
 }
 
 function addJavaChapter(state, parent, chapter, questions, flag) {
@@ -947,6 +949,7 @@ export function normalizeState(data) {
     javaDataChapterAdded: data.javaDataChapterAdded === true,
     javaOperatorsChapterAdded: data.javaOperatorsChapterAdded === true,
     javaBranchingAdded: data.javaBranchingAdded === true,
+    javaLoopsChapterAdded: data.javaLoopsChapterAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
