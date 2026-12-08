@@ -1,5 +1,5 @@
 import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=20261208-backup-2';
-import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-catalog';
+import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-remove-first-term-materials';
 
 const maxStudySize = 12 * 1024 * 1024;
 const maxArchiveSize = 100 * 1024 * 1024;
