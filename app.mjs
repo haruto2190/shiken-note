@@ -1,9 +1,9 @@
 import {
-  STORAGE_KEY, MAX_QUESTIONS, MAX_FOLDERS, CHOICE_LABELS, ANDROID_DEFAULT_VERSION,
+  STORAGE_KEY, MAX_QUESTIONS, MAX_FOLDERS, CHOICE_LABELS, CHECKBOX_CHOICE_LABELS, ANDROID_DEFAULT_VERSION,
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=20261208-summary-slides';
+} from './model.mjs?v=java-data-chapter';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-first-term-vol14';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-first-term-vol14';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=20261208-first-term-vol14';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=java-data-chapter';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -557,7 +557,7 @@ function updateList() {
     const metadata = [
       question.demo ? 'サンプル' : '',
       question.kind === 'site' ? 'サイト' : '',
-      question.multipleChoice ? '4択' : '',
+      question.multipleChoice?.correctIndices ? 'チェックボックス式' : question.multipleChoice ? '4択' : '',
       question.examImages?.length ? '画像あり' : '',
       question.folderId !== null && viewName !== 'folder' ? folderName(question.folderId) : '',
       question.history.length ? `履歴 ${question.history.length}回` : '',
@@ -950,10 +950,13 @@ function examContent(question) {
 
 function choiceQuiz(question, content = examContent(question)) {
   const quiz = question.multipleChoice
-    ? {...question.multipleChoice, body: question.question, labels: CHOICE_LABELS, explanation: question.answer}
+    ? {...question.multipleChoice, body: question.question, explanation: question.answer,
+      labels: question.multipleChoice.correctIndices
+        ? CHECKBOX_CHOICE_LABELS.slice(0, question.multipleChoice.choices.length) : CHOICE_LABELS}
     : isExamQuestion(question) ? completeExamQuiz(content) : null;
 
-  if (quiz?.choices.length !== 4 || (!practiceKind && !isMockTestFolder(question.folderId))) return quiz;
+  if (!quiz || (!quiz.correctIndices && quiz.choices.length !== 4) ||
+      (!practiceKind && !isMockTestFolder(question.folderId))) return quiz;
   // Keep the same option order when revisiting a question in this round.
   if (!practiceChoiceOrders.has(question.id)) {
     practiceChoiceOrders.set(question.id, shuffle(quiz.choices.map((_, index) => index)));
@@ -963,7 +966,9 @@ function choiceQuiz(question, content = examContent(question)) {
   return {
     ...quiz,
     choices: order.map(index => quiz.choices[index]),
-    correctIndex: order.indexOf(quiz.correctIndex),
+    ...(quiz.correctIndices
+      ? {correctIndices: order.flatMap((index, position) => quiz.correctIndices.includes(index) ? [position] : [])}
+      : {correctIndex: order.indexOf(quiz.correctIndex)}),
     // Buttons for a shared table keep the labels printed in the table.
     labels: quiz.sharedChoices || quiz.choiceTable ? originalLabels : quiz.labels,
     originalLabels
@@ -1001,6 +1006,44 @@ function choiceTableImage(table, labels) {
   return `<div class="choice-table-image" style="width:${width}px" aria-hidden="true">
     ${strip(0, boundaries[0])}${rows.join('')}${strip(boundaries.at(-1), height)}
   </div>`;
+}
+
+function checkboxPractice(question, quiz) {
+  const selected = gradedChoice?.questionId === question.id ? gradedChoice.indices : null;
+  const previous = reviewingWeakQuestion ? question.history.findLast(item => item.outcome === 'weak') : null;
+  const revealed = selected !== null || reviewingWeakQuestion;
+  const result = selected ? (selected.every(index => quiz.correctIndices.includes(index)) ? 'correct' : 'incorrect') : '';
+  const option = index => quiz.labels[index] + '　' + quiz.choices[index];
+  return `
+    <div class="choice-practice">
+      <fieldset class="choice-list"${revealed ? ' disabled' : ''}>
+        <legend>${quiz.correctIndices.length}つ選択</legend>
+        ${quiz.choices.map((choice, index) => {
+          const style = selected && quiz.correctIndices.includes(index) ? ' correct'
+            : selected?.includes(index) ? ' incorrect' : '';
+          return `<label class="choice-option checkbox-option${style}">
+            <input type="checkbox" data-quiz-checkbox value="${index}"${selected?.includes(index) ? ' checked' : ''}>
+            <span><span class="choice-label">${markup(quiz.labels[index])}</span>　${markup(choice)}</span>
+          </label>`;
+        }).join('')}
+      </fieldset>
+      ${revealed ? `
+        <div id="choice-feedback" class="choice-feedback ${result}" tabindex="-1">
+          ${selected ? `<p><strong>${result === 'correct' ? '正解' : '不正解'}</strong></p>`
+            : previous?.response ? `<p><strong>前回選んだ選択肢</strong></p><p class="problem-text">${markup(previous.response)}</p>` : ''}
+          <p><strong>正解の選択肢</strong></p>
+          <p class="problem-text">${markup(quiz.correctIndices.map(option).join('\n'))}</p>
+          ${quiz.explanation ? `<p class="problem-text choice-explanation">${markup(quiz.explanation)}</p>` : ''}
+        </div>
+        <button type="button" class="button secondary choice-retry" data-action="retry-choice">もう一度解く</button>`
+        : '<button type="button" class="button primary choice-retry" data-action="submit-checkboxes">解答する</button>'}
+    </div>`;
+}
+
+function checkboxQuestionContent(body) {
+  return body.split(/```(?:java)?\n?|\n?```/gu).map((section, index) =>
+    index % 2 ? `<pre class="problem-code"><code>${markup(section)}</code></pre>`
+      : section.trim() ? `<p class="problem-text">${markup(section.trim())}</p>` : '').join('');
 }
 
 function choicePractice(question, quiz, images) {
@@ -1051,10 +1094,11 @@ function questionPanelContent(question) {
   const nextId = adjacentQuestionId(1);
   return `
     <h2>${body ? '問題文' : question.kind === 'site' ? '登録したサイト' : '問題ページ'}</h2>
-    ${body ? `<p class="problem-text">${problemContent(body, content.examImages)}</p>` : ''}
+    ${body ? quiz?.correctIndices ? checkboxQuestionContent(body)
+      : `<p class="problem-text">${problemContent(body, content.examImages)}</p>` : ''}
     ${question.source ? `<a class="button subtle detail-source" ${sourceAttributes(question)}>${icon('open_in_new')}元サイトを開く</a>` : ''}
     ${request?.failed ? '<p class="field-help" role="status">過去問を読み込めませんでした。</p><button type="button" class="button secondary" data-action="retry-exam-page">再読み込み</button>' : ''}
-    ${quiz ? choicePractice(question, quiz, content.examImages)
+    ${quiz ? (quiz.correctIndices ? checkboxPractice(question, quiz) : choicePractice(question, quiz, content.examImages))
       : needsSource ? '<p class="field-help">この問題は元サイトを開いてから解答してください。</p>'
       : !request?.loading && content.answer ? `<details class="answer-area"${reviewingWeakQuestion ? ' open' : ''}><summary>解答・解説を見る</summary><p class="problem-text">${problemContent(content.answer, content.examImages)}</p></details>`
       : !request?.loading && body && !request?.failed ? '<p class="field-help">解答・解説は未登録です。</p>' : ''}
@@ -1193,11 +1237,12 @@ function updateFolderField() {
 }
 
 function updateManualChoices() {
-  const enabled = importMethod === 'manual' && $('#manual-format').value === 'multiple';
-  const choiceFields = $('#manual-choices');
-  choiceFields.hidden = !enabled;
-  choiceFields.disabled = !enabled;
-  $('#manual-answer-label').textContent = enabled ? '解説（任意）' : '解答・解説（任意）';
+  const format = importMethod === 'manual' ? $('#manual-format').value : '';
+  for (const [id, value] of [['#manual-choices', 'multiple'], ['#manual-checkbox-choices', 'checkbox']]) {
+    const fieldset = $(id);
+    fieldset.hidden = fieldset.disabled = format !== value;
+  }
+  $('#manual-answer-label').textContent = ['multiple', 'checkbox'].includes(format) ? '解説（任意）' : '解答・解説（任意）';
 }
 
 function switchMethod(method) {
@@ -1255,7 +1300,12 @@ function openImport(question = null, method = 'url') {
       $('#manual-question').value = question.question;
       $('#manual-answer').value = question.answer;
       $('#manual-url').value = question.source;
-      if (question.multipleChoice) {
+      if (question.multipleChoice?.correctIndices) {
+        $('#manual-format').value = 'checkbox';
+        $('#manual-checkbox-options').value = question.multipleChoice.choices.join('\n');
+        $('#manual-checkbox-correct').value = question.multipleChoice.correctIndices.map(index => index + 1).join(', ');
+        updateManualChoices();
+      } else if (question.multipleChoice) {
         $('#manual-format').value = 'multiple';
         $$('[data-manual-choice]', dialog).forEach((field, index) => {
           field.value = question.multipleChoice.choices[index];
@@ -1704,6 +1754,16 @@ async function submitImport(event) {
         correctIndex: selected === '' ? NaN : Number(selected)
       });
       if (!item.multipleChoice) return importMessage('選択肢4つを入力し、正解を選んでください。', true);
+    } else if ($('#manual-format').value === 'checkbox') {
+      if (!question) return importMessage('チェックボックス式の問題文を入力してください。', true);
+      const choices = $('#manual-checkbox-options').value.trim().split(/\r?\n/u);
+      const correct = $('#manual-checkbox-correct').value.normalize('NFKC').trim();
+      const correctIndices = /^\d+(?:\s*[,、]\s*\d+)*$/u.test(correct)
+        ? correct.split(/[,、]/u).map(value => Number(value) - 1) : [];
+      item.multipleChoice = normalizeMultipleChoice({choices, correctIndices});
+      if (!item.multipleChoice) {
+        return importMessage('選択肢を2〜6個入力し、正解の行番号をカンマで区切って入力してください。', true);
+      }
     }
     return saveCandidates([item], url, subjectName);
   }
@@ -1776,24 +1836,33 @@ function toggleQuestionStatus(id, status) {
   toast(statusOf(question) === status ? `「${label}」にしました。` : `「${label}」から外しました。`);
 }
 
-function answerChoice(index) {
-  if (viewName !== 'detail' || reviewingWeakQuestion || gradedChoice?.questionId === activeId || !Number.isInteger(index)) return;
+function answerChoice(indices) {
+  if (viewName !== 'detail' || reviewingWeakQuestion || gradedChoice?.questionId === activeId) return;
   const shown = state.questions.find(question => question.id === activeId);
   const displayed = shown && choiceQuiz(shown);
-  if (!displayed?.labels[index] || activeExamPractice(shown)?.loading) return;
+  if (!displayed || activeExamPractice(shown)?.loading ||
+      indices.some(index => !Number.isInteger(index) || !displayed.labels[index])) return;
+  const displayedCorrect = displayed.correctIndices ?? [displayed.correctIndex];
+  if (indices.length !== displayedCorrect.length) {
+    if (displayed.correctIndices) toast(`選択肢を${displayedCorrect.length}つ選んでください。`);
+    return;
+  }
   let recorded = false;
   const question = updateQuestion(activeId, item => {
     const quiz = choiceQuiz(item);
-    if (!quiz || item.source !== shown.source || quiz.correctIndex !== displayed.correctIndex ||
+    const correct = quiz?.correctIndices ?? [quiz?.correctIndex];
+    if (!quiz || item.source !== shown.source || Boolean(quiz.correctIndices) !== Boolean(displayed.correctIndices) ||
+        correct.length !== displayedCorrect.length || correct.some((index, i) => index !== displayedCorrect[i]) ||
         quiz.sharedChoices !== displayed.sharedChoices || quiz.choices.length !== displayed.choices.length ||
         quiz.choices.some((choice, i) => choice !== displayed.choices[i] || quiz.labels[i] !== displayed.labels[i])) return;
-    const outcome = index === quiz.correctIndex ? 'done' : 'weak';
-    const response = [quiz.labels[index], quiz.choices[index]].filter(Boolean).join('　');
-    recordAttempt(item, outcome, new Date().toISOString(), response, quiz.originalLabels?.[index] ?? quiz.labels[index]);
+    const outcome = indices.every(index => correct.includes(index)) ? 'done' : 'weak';
+    const response = indices.map(index => [quiz.labels[index], quiz.choices[index]].filter(Boolean).join('　')).join('\n');
+    const label = quiz.correctIndices ? undefined : (quiz.originalLabels ?? quiz.labels)[indices[0]];
+    recordAttempt(item, outcome, new Date().toISOString(), response, label);
     recorded = true;
   });
   if (!question) return returnToList();
-  if (recorded) gradedChoice = {questionId: question.id, index};
+  if (recorded) gradedChoice = {questionId: question.id, index: indices[0], indices};
   render();
   if (recorded) {
     const feedback = $('#choice-feedback', view);
@@ -2198,7 +2267,10 @@ document.addEventListener('click', event => {
     case 'back': returnToList(); break;
     case 'star': toggleQuestionStatus(id, 'weak'); break;
     case 'done': toggleQuestionStatus(id, 'done'); break;
-    case 'answer-choice': answerChoice(Number(button.dataset.index)); break;
+    case 'answer-choice': answerChoice([Number(button.dataset.index)]); break;
+    case 'submit-checkboxes':
+      answerChoice($$('[data-quiz-checkbox]:checked', view).map(input => Number(input.value)));
+      break;
     case 'retry-exam-page': {
       const question = state.questions.find(item => item.id === activeId);
       if (viewName === 'detail' && question && activeExamPractice(question)?.failed) loadExamPractice(question, true);
@@ -2208,7 +2280,7 @@ document.addEventListener('click', event => {
       gradedChoice = null;
       reviewingWeakQuestion = false;
       render();
-      $('[data-action="answer-choice"]', view)?.focus({preventScroll: true});
+      $('[data-action="answer-choice"], [data-quiz-checkbox]', view)?.focus({preventScroll: true});
       break;
     case 'import': openImport(); break;
     case 'add-site': openImport(null, 'site'); break;

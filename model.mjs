@@ -1,3 +1,4 @@
+import {javaDataFolder, javaDataQuestions} from './default-java-data.mjs?v=java-data-chapter';
 import {december8Catalog} from './default-dec08-catalog.mjs?v=20261208-backup-2';
 import {defaultStudyData} from './default-study-data.mjs?v=20261203-volume-extraction';
 import {defaultVol1Content, defaultVol7, defaultVolumes} from './default-volumes.mjs';
@@ -15,6 +16,7 @@ export const MAX_QUESTIONS = 1000;
 export const MAX_FOLDERS = 100;
 export const FOLDER_NAME_LENGTH = 40;
 export const CHOICE_LABELS = ['ア', 'イ', 'ウ', 'エ'];
+export const CHECKBOX_CHOICE_LABELS = [...CHOICE_LABELS, 'オ', 'カ'];
 export const ANDROID_DEFAULT_VERSION = 3;
 const MAX_CHOICE_LENGTH = 1600;
 const MAX_HISTORY = 100;
@@ -79,6 +81,7 @@ export function initialState() {
     informationSupplementApplied: true
   };
   restoreVolumeQuestionContent(state);
+  addJavaDataChapter(state);
   return state;
 }
 
@@ -156,10 +159,33 @@ function sameValue(left, right) {
 export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
+  const javaChapterAdded = addJavaDataChapter(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
   const volumeContentRestored = restoreVolumeQuestionContent(state);
-  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored;
+  return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored || javaChapterAdded;
+}
+
+function addJavaDataChapter(state) {
+  if (state.javaDataChapterAdded || !state.december8CatalogApplied) return false;
+  const parent = state.folders.find(folder => folder.id === 'fb9ac03f-8dbf-42d6-b020-1f9da57c6448') ??
+    state.folders.find(folder => !folder.parentId && folder.name === '資格対策');
+  if (!parent) return false;
+  const existing = state.folders.find(folder => folder.id === javaDataFolder.id) ??
+    state.folders.find(folder => folder.parentId === parent.id &&
+      folder.name.normalize('NFKC') === javaDataFolder.name.normalize('NFKC'));
+  const folder = existing ?? {...javaDataFolder, parentId: parent.id};
+  const ids = new Set(state.questions.map(item => item.id));
+  const keys = new Set(state.questions.filter(item => item.folderId === folder.id).map(questionDuplicateKey));
+  const additions = javaDataQuestions.filter(item => !ids.has(item.id) &&
+    !keys.has(questionDuplicateKey({...item, kind: 'question'})));
+  if ((!existing && state.folders.length >= MAX_FOLDERS) ||
+      state.questions.length + additions.length > MAX_QUESTIONS) return false;
+
+  if (!existing) state.folders.push(folder);
+  for (const item of additions) state.questions.push(defaultQuestion(item.id, folder.id, structuredClone(item)));
+  state.javaDataChapterAdded = true;
+  return true;
 }
 
 function addInformationSupplement(state) {
@@ -815,10 +841,18 @@ function string(value, length) {
 }
 
 export function normalizeMultipleChoice(value) {
-  if (!Array.isArray(value?.choices) || value.choices.length !== CHOICE_LABELS.length ||
-      !Number.isInteger(value.correctIndex) || value.correctIndex < 0 || value.correctIndex >= CHOICE_LABELS.length) return null;
+  if (!Array.isArray(value?.choices) || value.choices.length < 2 ||
+      value.choices.length > CHECKBOX_CHOICE_LABELS.length) return null;
   const choices = Array.from(value.choices, choice => string(choice, MAX_CHOICE_LENGTH).trim());
-  return choices.every(Boolean) ? {choices, correctIndex: value.correctIndex} : null;
+  if (!choices.every(Boolean)) return null;
+  const validIndex = index => Number.isInteger(index) && index >= 0 && index < choices.length;
+  if (Array.isArray(value.correctIndices)) {
+    const indices = Array.from(value.correctIndices);
+    if (!indices.length || new Set(indices).size !== indices.length || !indices.every(validIndex)) return null;
+    return {choices, correctIndices: indices.sort((a, b) => a - b)};
+  }
+  return choices.length === CHOICE_LABELS.length && validIndex(value.correctIndex)
+    ? {choices, correctIndex: value.correctIndex} : null;
 }
 
 function dateOrNull(value) {
@@ -901,6 +935,7 @@ export function normalizeState(data) {
   });
   return {
     version: 1,
+    javaDataChapterAdded: data.javaDataChapterAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,

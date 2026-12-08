@@ -338,6 +338,9 @@ textarea { resize: vertical; display: block; }
   background: var(--surface); overflow-wrap: anywhere; white-space: pre-wrap;
 }
 .choice-option:hover:not(:disabled) { border-color: var(--blue); background: var(--soft-blue); }
+.checkbox-option { cursor: pointer; }
+.checkbox-option input { accent-color: var(--blue); }
+.problem-code { white-space: pre; overflow-x: auto; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; line-height: 1.55; }
 .choice-option:disabled { opacity: 1; cursor: default; }
 .choice-table-image { max-width: 100%; margin-bottom: 4px; background: #fff; }
 .choice-table-strip { position: relative; overflow: hidden; }

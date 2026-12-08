@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./app-icon-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <script src="./theme.js"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261208-catalog">
-  <script type="module" src="./app.mjs?v=20261208-first-term-vol14"></script>
+  <link rel="stylesheet" href="./styles.css?v=java-data-chapter">
+  <script type="module" src="./app.mjs?v=java-data-chapter"></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -86,6 +86,7 @@
           <select id="manual-format">
             <option value="text">記述・リンク</option>
             <option value="multiple">4択</option>
+            <option value="checkbox">チェックボックス式（複数回答可）</option>
           </select>
           <label for="manual-question">問題文</label>
           <textarea id="manual-question" rows="3" maxlength="12000"></textarea>
@@ -108,6 +109,13 @@
               <option value="2">ウ</option>
               <option value="3">エ</option>
             </select>
+          </fieldset>
+          <fieldset id="manual-checkbox-choices" class="manual-choices" hidden disabled>
+            <legend>チェックボックス式の選択肢</legend>
+            <label for="manual-checkbox-options">選択肢（1行に1つ、2〜6個）</label>
+            <textarea id="manual-checkbox-options" rows="5" maxlength="9605"></textarea>
+            <label for="manual-checkbox-correct">正解の行番号（例 2, 4）</label>
+            <input id="manual-checkbox-correct" maxlength="30">
           </fieldset>
           <label id="manual-answer-label" for="manual-answer">解答・解説（任意）</label>
           <textarea id="manual-answer" rows="2" maxlength="12000"></textarea>
