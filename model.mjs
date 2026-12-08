@@ -1,3 +1,4 @@
+import {javaClassesFolder, javaClassesQuestions} from './default-java-classes.mjs?v=java-classes-chapter';
 import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-answer-key';
 import {javaLoopsFolder, javaLoopsQuestions} from './default-java-loops.mjs?v=java-loops-chapter';
 import {javaOperatorsFolder, javaOperatorsQuestions} from './default-java-operators.mjs?v=java-branching-chapter';
@@ -206,7 +207,8 @@ function addJavaChapters(state) {
   const branchingAdded = addJavaChapter(state, parent, javaOperatorsFolder, javaOperatorsQuestions.slice(8), 'javaBranchingAdded');
   const loopsAdded = addJavaChapter(state, parent, javaLoopsFolder, javaLoopsQuestions, 'javaLoopsChapterAdded');
   const objectOrientedAdded = addJavaChapter(state, parent, javaObjectOrientedFolder, javaObjectOrientedQuestions, 'javaObjectOrientedChapterAdded');
-  return dataAdded || operatorsAdded || branchingAdded || loopsAdded || objectOrientedAdded;
+  const classesAdded = addJavaChapter(state, parent, javaClassesFolder, javaClassesQuestions, 'javaClassesChapterAdded');
+  return dataAdded || operatorsAdded || branchingAdded || loopsAdded || objectOrientedAdded || classesAdded;
 }
 
 function addJavaChapter(state, parent, chapter, questions, flag) {
@@ -980,6 +982,7 @@ export function normalizeState(data) {
     javaBranchingAdded: data.javaBranchingAdded === true,
     javaLoopsChapterAdded: data.javaLoopsChapterAdded === true,
     javaObjectOrientedChapterAdded: data.javaObjectOrientedChapterAdded === true,
+    javaClassesChapterAdded: data.javaClassesChapterAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
