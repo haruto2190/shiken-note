@@ -70,7 +70,19 @@ const extractedVolumeQuestions = new Map(defaultStudyData.questions
   .filter(item => item.question && /^default-vol[2-5]$/u.test(item.folderId))
   .map(item => [examQuestionKey(item.source), item]));
 
-const defaultFolderNames = december8Catalog.folders.map(folder => folder.name);
+const swiftUnits = [
+  [swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded'],
+  [swiftBasicsFolder, swiftBasicsQuestions, 'swiftBasicsAdded'],
+  [swiftOptionalFolder, swiftOptionalQuestions, 'swiftOptionalAdded']
+];
+const swiftFolderOrder = new Map(swiftUnits.map(([folder], index) => [folder.id, index]));
+const swiftQuestionOrder = new Map(swiftUnits.flatMap(([folder, questions], index) =>
+  questions.map(question => [question.id, {folderId: folder.id, index}])
+));
+const defaultFolderNames = [
+  ...december8Catalog.folders.map(folder => folder.name),
+  ...swiftUnits.map(([folder]) => folder.name)
+];
 const defaultFolderPositions = new Map(defaultFolderNames.map((name, index) => [name, index]));
 const defaultQuestionIds = new Set(december8Catalog.questions.map(item => item.id));
 
@@ -221,10 +233,34 @@ function addSwiftUnits(state) {
   const parent = state.folders.find(folder => !folder.parentId && folder.id === 'category-swift') ??
     state.folders.find(folder => !folder.parentId && folder.name.normalize('NFKC').toLowerCase() === 'swift');
   if (!parent) return false;
-  const basicsAdded = addChapter(state, parent, swiftBasicsFolder, swiftBasicsQuestions, 'swiftBasicsAdded');
-  const optionalAdded = addChapter(state, parent, swiftOptionalFolder, swiftOptionalQuestions, 'swiftOptionalAdded');
-  const functionsAdded = addChapter(state, parent, swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded');
-  return basicsAdded || optionalAdded || functionsAdded;
+  const added = swiftUnits.map(([folder, questions, flag]) => addChapter(state, parent, folder, questions, flag));
+  const reordered = updateSwiftUnitOrder(state, parent.id);
+  return reordered || added.some(Boolean);
+}
+
+function updateSwiftUnitOrder(state, parentId) {
+  if (state.swiftUnitOrderUpdated || !swiftUnits.every(([, , flag]) => state[flag])) return false;
+
+  const folders = state.folders.filter(folder => folder.parentId === parentId && swiftFolderOrder.has(folder.id));
+  const previousOrder = [swiftBasicsFolder.id, swiftOptionalFolder.id, swiftFunctionsFolder.id];
+  // Update the former default; a different saved order may have been chosen by the learner.
+  if (folders.length === previousOrder.length && folders.every((folder, index) => folder.id === previousOrder[index])) {
+    const positions = folders.map(folder => state.folders.indexOf(folder));
+    const ordered = [folders[2], folders[0], folders[1]];
+    positions.forEach((position, index) => { state.folders[position] = ordered[index]; });
+  }
+
+  const positions = [];
+  const questions = state.questions.filter((question, position) => {
+    const unit = swiftQuestionOrder.get(question.id);
+    if (!unit || unit.folderId !== question.folderId) return false;
+    positions.push(position);
+    return true;
+  });
+  questions.sort((a, b) => swiftQuestionOrder.get(a.id).index - swiftQuestionOrder.get(b.id).index);
+  positions.forEach((position, index) => { state.questions[position] = questions[index]; });
+  state.swiftUnitOrderUpdated = true;
+  return true;
 }
 
 function addChapter(state, parent, chapter, questions, flag) {
@@ -1003,6 +1039,7 @@ export function normalizeState(data) {
     swiftBasicsAdded: data.swiftBasicsAdded === true,
     swiftOptionalAdded: data.swiftOptionalAdded === true,
     swiftFunctionsAdded: data.swiftFunctionsAdded === true,
+    swiftUnitOrderUpdated: data.swiftUnitOrderUpdated === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,

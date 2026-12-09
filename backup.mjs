@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=swift-basics';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=dec09-default-catalog';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=information-review-guides';
 
 const maxStudySize = 12 * 1024 * 1024;

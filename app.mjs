@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=swift-basics';
+} from './model.mjs?v=dec09-default-catalog';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -2176,6 +2176,7 @@ function restoreBackup(input) {
     change(current => {
       const hasAndroid = study.folders.some(folder => folder.name.normalize('NFKC').toLowerCase() === 'android');
       Object.assign(current, study, {
+        swiftUnitOrderUpdated: true,
         december8CatalogApplied: true,
         databaseReviewInSqlApplied: true,
         decemberCatalogApplied: true,
