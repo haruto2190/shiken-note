@@ -513,3 +513,10 @@ dialog::backdrop { background: var(--backdrop); }
   .question-next .button { width: 100%; }
   .dialog-inner { padding: 16px; }
 }
+
+.code-response { margin-block: 18px; }
+.code-response textarea {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  line-height: 1.55;
+  tab-size: 4;
+}

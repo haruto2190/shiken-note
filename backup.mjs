@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=java-classes-chapter';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=swift-functions';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-first-term-vol14';
 
 const maxStudySize = 12 * 1024 * 1024;

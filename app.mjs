@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=java-classes-chapter';
+} from './model.mjs?v=swift-functions';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-first-term-vol14';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-first-term-vol14';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=java-classes-chapter';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=swift-functions';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -938,8 +938,11 @@ function deleteMaterials(ids, name) {
 function attemptHistory(question) {
   return `<ul class="history-list">${[...question.history].reverse().map(attempt => {
     const heading = `${statusChip(attempt.outcome)}<time datetime="${markup(attempt.date)}">${dateTimeFormat.format(new Date(attempt.date))}</time>`;
+    const response = question.responseFormat === 'code'
+      ? `<pre class="problem-code"><code>${markup(attempt.response)}</code></pre>`
+      : `<p class="problem-text">${markup(attempt.response)}</p>`;
     return `<li class="history-item">${attempt.response
-      ? `<details><summary>${heading}</summary><p class="problem-text">${markup(attempt.response)}</p></details>`
+      ? `<details><summary>${heading}</summary>${response}</details>`
       : heading}</li>`;
   }).join('')}</ul>`;
 }
@@ -1040,9 +1043,9 @@ function checkboxPractice(question, quiz) {
     </div>`;
 }
 
-function checkboxQuestionContent(body) {
-  return body.split(/```(?:java)?\n?|\n?```/gu).map((section, index) =>
-    index % 2 ? `<pre class="problem-code"><code>${markup(section)}</code></pre>`
+function textWithCodeBlocks(body) {
+  return body.split(/```(?:java|swift)?(?:\r?\n)?/gu).map((section, index) =>
+    index % 2 ? `<pre class="problem-code"><code>${markup(section.replace(/\r?\n$/u, ''))}</code></pre>`
       : section.trim() ? `<p class="problem-text">${markup(section.trim())}</p>` : '').join('');
 }
 
@@ -1094,13 +1097,26 @@ function questionPanelContent(question) {
   const nextId = adjacentQuestionId(1);
   return `
     <h2>${body ? '問題文' : question.kind === 'site' ? '登録したサイト' : '問題ページ'}</h2>
-    ${body ? quiz?.correctIndices ? checkboxQuestionContent(body)
+    ${body ? (quiz?.correctIndices || question.responseFormat === 'code') ? textWithCodeBlocks(body)
       : `<p class="problem-text">${problemContent(body, content.examImages)}</p>` : ''}
     ${question.source ? `<a class="button subtle detail-source" ${sourceAttributes(question)}>${icon('open_in_new')}元サイトを開く</a>` : ''}
     ${request?.failed ? '<p class="field-help" role="status">過去問を読み込めませんでした。</p><button type="button" class="button secondary" data-action="retry-exam-page">再読み込み</button>' : ''}
+    ${question.responseFormat === 'code' ? `
+      <div class="code-response">
+        <label for="code-response">解答コード</label>
+        <textarea id="code-response" rows="9" maxlength="8000" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="code-response-help">
+${markup(question.draft)}</textarea>
+        <p class="field-help" id="code-response-help">関数のコードを入力してください。下書きは自動保存されます。</p>
+        <div class="result-actions" aria-label="自己採点" role="group">
+          <button type="button" class="button primary" data-action="record-code-result" data-outcome="done">できた</button>
+          <button type="button" class="button secondary" data-action="record-code-result" data-outcome="weak">苦手</button>
+        </div>
+      </div>` : ''}
     ${quiz ? (quiz.correctIndices ? checkboxPractice(question, quiz) : choicePractice(question, quiz, content.examImages))
       : needsSource ? '<p class="field-help">この問題は元サイトを開いてから解答してください。</p>'
-      : !request?.loading && content.answer ? `<details class="answer-area"${reviewingWeakQuestion ? ' open' : ''}><summary>解答・解説を見る</summary><p class="problem-text">${problemContent(content.answer, content.examImages)}</p></details>`
+      : !request?.loading && content.answer ? `<details class="answer-area"${reviewingWeakQuestion ? ' open' : ''}><summary>解答・解説を見る</summary>
+        ${question.responseFormat === 'code' ? textWithCodeBlocks(content.answer)
+          : `<p class="problem-text">${problemContent(content.answer, content.examImages)}</p>`}</details>`
       : !request?.loading && body && !request?.failed ? '<p class="field-help">解答・解説は未登録です。</p>' : ''}
     ${previousId || nextId ? `<nav class="result-actions question-next" aria-label="問題の移動">
       ${previousId ? '<button type="button" class="button secondary" data-action="previous-question">前の問題</button>' : ''}
@@ -1118,7 +1134,7 @@ function detail(question) {
       <div>${subjectChip(question.subject)}${question.folderId !== null ? `<span class="detail-folder">${icon('folder')}${markup(folderName(question.folderId))}</span>` : ''}
         ${position ? `<p>${practiceKind ? 'ランダム出題' : '出題'} ${position} / ${practiceOrder.length}</p>` : ''}
         <h1 tabindex="-1">${markup(question.title)}</h1></div>
-      ${statusChip(statusOf(question))}${statusActions(question)}
+      ${statusChip(statusOf(question))}${question.responseFormat === 'code' ? '' : statusActions(question)}
     </div>
     <div class="detail-layout">
       <section class="panel" id="question-panel">${questionPanelContent(question)}</section>
@@ -1656,6 +1672,7 @@ async function saveCandidates(items, source, subjectName, kind = 'question') {
       if (question.source !== source) question.sourceOpenedAt = null;
       Object.assign(question, items[0], {origin: questionOrigin(question), subject: subjectName, source, folderId: targetFolderId});
       if (!items[0].multipleChoice) delete question.multipleChoice;
+      else delete question.responseFormat;
       const images = normalizeExamImages(question);
       if (images.length) question.examImages = images;
       else delete question.examImages;
@@ -1834,6 +1851,22 @@ function toggleQuestionStatus(id, status) {
   updateNavigation();
   const label = statusLabels[status];
   toast(statusOf(question) === status ? `「${label}」にしました。` : `「${label}」から外しました。`);
+}
+
+function recordCodeResult(outcome) {
+  if (viewName !== 'detail' || !['done', 'weak'].includes(outcome)) return;
+  const editor = $('#code-response', view);
+  if (!editor) return;
+  const question = updateQuestion(activeId, item => {
+    if (item.responseFormat === 'code') recordAttempt(item, outcome, new Date().toISOString(), editor.value);
+  });
+  if (question?.responseFormat !== 'code') return;
+  reviewingWeakQuestion = false;
+  render();
+  const solution = $('.answer-area', view);
+  if (solution) solution.open = true;
+  (solution?.querySelector('summary') ?? $('#code-response', view))?.focus({preventScroll: true});
+  toast(`「${statusLabels[outcome]}」を記録しました。`);
 }
 
 function answerChoice(indices) {
@@ -2267,6 +2300,7 @@ document.addEventListener('click', event => {
     case 'back': returnToList(); break;
     case 'star': toggleQuestionStatus(id, 'weak'); break;
     case 'done': toggleQuestionStatus(id, 'done'); break;
+    case 'record-code-result': recordCodeResult(button.dataset.outcome); break;
     case 'answer-choice': answerChoice([Number(button.dataset.index)]); break;
     case 'submit-checkboxes':
       answerChoice($$('[data-quiz-checkbox]:checked', view).map(input => Number(input.value)));
@@ -2377,6 +2411,11 @@ view.addEventListener('input', event => {
     search = value;
     updateList();
   }
+  if (id === 'code-response') {
+    updateQuestion(activeId, question => {
+      if (question.responseFormat === 'code') question.draft = value;
+    });
+  }
   if (id === 'note') {
     updateQuestion(activeId, question => { question.note = value; });
   }
@@ -2421,7 +2460,7 @@ window.addEventListener('storage', event => {
   } catch {
     return;
   }
-  if (['note', 'search'].includes(document.activeElement?.id)) {
+  if (['note', 'search', 'code-response'].includes(document.activeElement?.id)) {
     updateNavigation();
     return;
   }
