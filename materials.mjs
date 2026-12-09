@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=vol8-guide-removal';
+import {defaultMaterials} from './default-materials.mjs?v=topic-matched-first-term';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 

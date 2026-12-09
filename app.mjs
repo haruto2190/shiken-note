@@ -14,9 +14,9 @@ import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidat
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
 import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
-import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=vol8-guide-removal';
-import {defaultMaterials} from './default-materials.mjs?v=vol8-guide-removal';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=vol8-guide-removal';
+import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=topic-matched-first-term';
+import {defaultMaterials} from './default-materials.mjs?v=topic-matched-first-term';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=topic-matched-first-term';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -661,16 +661,18 @@ function materialIdentity(file) {
 }
 
 function materialsInScope(library, scope) {
-  const inScope = file => scope === undefined || file.folderId === scope;
-  const personal = library.filter(inScope);
+  const personal = library.filter(file => scope === undefined || file.folderId === scope);
   const existing = new Set(personal.map(materialIdentity));
-  const shared = defaultMaterials.filter(file =>
-    scope === undefined || file.folderId || file.folderName
-  ).map(file => {
-    const folder = state.folders.find(item => item.id === file.folderId) ??
+  const foldersById = new Map(state.folders.map(folder => [folder.id, folder]));
+  const shared = defaultMaterials.flatMap(file => {
+    if (existing.has(materialIdentity(file))) return [];
+    const primary = foldersById.get(file.folderId) ??
       state.folders.find(item => item.name === file.folderName);
-    return {...file, folderId: folder?.id ?? file.folderId ?? null};
-  }).filter(file => inScope(file) && !existing.has(materialIdentity(file)));
+    const folderIds = [...new Set([primary?.id, ...(file.relatedFolderIds ?? [])])]
+      .filter(id => foldersById.has(id));
+    if (scope !== undefined && !folderIds.includes(scope)) return [];
+    return [{...file, folderId: scope ?? primary?.id ?? null, folderIds}];
+  });
   return {personal, files: [...shared, ...personal]};
 }
 
@@ -721,6 +723,7 @@ async function refreshMaterials(selection = new Set()) {
     }
     if (!container.isConnected) return;
     const {personal, files} = materialsInScope(library, currentFolder ?? undefined);
+    const folderNames = new Map(state.folders.map(folder => [folder.id, folder.name]));
     const toolbar = personal.length ? `<div class="material-toolbar">
         <label class="material-select selection-toggle"><input type="checkbox" id="select-all-materials">追加した資料をすべて選択</label>
         <div class="material-actions">
@@ -733,7 +736,9 @@ async function refreshMaterials(selection = new Set()) {
       const isShared = Boolean(file.url);
       const size = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
         : file.size >= 1024 ? `${(file.size / 1024).toFixed(1)} KB` : `${file.size} B`;
-      const location = currentFolder === null ? state.folders.find(folder => folder.id === file.folderId)?.name : null;
+      const location = currentFolder === null
+        ? (file.folderIds ?? [file.folderId]).map(id => folderNames.get(id)).filter(Boolean).join('、')
+        : '';
       return `<li class="material-row">
         <div class="material-heading">
           ${isShared ? '' : `<label class="material-select selection-toggle">
