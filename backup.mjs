@@ -1,5 +1,5 @@
 import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=swift-basics';
-import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=20261208-first-term-vol14';
+import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=information-review-guides';
 
 const maxStudySize = 12 * 1024 * 1024;
 const maxArchiveSize = 100 * 1024 * 1024;

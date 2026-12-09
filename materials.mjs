@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=20261208-first-term-vol14';
+import {defaultMaterials} from './default-materials.mjs?v=information-review-guides';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 
