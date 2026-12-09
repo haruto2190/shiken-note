@@ -1,3 +1,4 @@
+import {swiftBasicsFolder, swiftBasicsQuestions} from './default-swift-basics.mjs?v=swift-basics';
 import {swiftOptionalFolder, swiftOptionalQuestions} from './default-swift-optional.mjs?v=swift-optional';
 import {swiftFunctionsFolder, swiftFunctionsQuestions} from './default-swift-functions.mjs?v=swift-functions';
 import {javaClassesFolder, javaClassesQuestions} from './default-java-classes.mjs?v=java-classes-chapter';
@@ -220,9 +221,10 @@ function addSwiftUnits(state) {
   const parent = state.folders.find(folder => !folder.parentId && folder.id === 'category-swift') ??
     state.folders.find(folder => !folder.parentId && folder.name.normalize('NFKC').toLowerCase() === 'swift');
   if (!parent) return false;
+  const basicsAdded = addChapter(state, parent, swiftBasicsFolder, swiftBasicsQuestions, 'swiftBasicsAdded');
   const optionalAdded = addChapter(state, parent, swiftOptionalFolder, swiftOptionalQuestions, 'swiftOptionalAdded');
   const functionsAdded = addChapter(state, parent, swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded');
-  return optionalAdded || functionsAdded;
+  return basicsAdded || optionalAdded || functionsAdded;
 }
 
 function addChapter(state, parent, chapter, questions, flag) {
@@ -998,6 +1000,7 @@ export function normalizeState(data) {
     javaLoopsChapterAdded: data.javaLoopsChapterAdded === true,
     javaObjectOrientedChapterAdded: data.javaObjectOrientedChapterAdded === true,
     javaClassesChapterAdded: data.javaClassesChapterAdded === true,
+    swiftBasicsAdded: data.swiftBasicsAdded === true,
     swiftOptionalAdded: data.swiftOptionalAdded === true,
     swiftFunctionsAdded: data.swiftFunctionsAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,

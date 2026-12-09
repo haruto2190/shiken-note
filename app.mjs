@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=swift-optional';
+} from './model.mjs?v=swift-basics';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-first-term-vol14';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-first-term-vol14';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=swift-optional';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=swift-basics';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
