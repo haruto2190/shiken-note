@@ -14,9 +14,9 @@ import {MAX_IMPORT_URLS, parseImportURLs, loadImportPages, collectImportCandidat
 import {readStudyAccount, StudyAccount} from './account-sync.mjs';
 import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
-import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=first-term-guide-removal';
-import {defaultMaterials} from './default-materials.mjs?v=first-term-guide-removal';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=first-term-guide-removal';
+import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=vol8-guide-removal';
+import {defaultMaterials} from './default-materials.mjs?v=vol8-guide-removal';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=vol8-guide-removal';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);

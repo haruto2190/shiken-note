@@ -9,7 +9,6 @@ export const defaultMaterials = [
   {"id":"shared-information-vol-3","name":"情報概論Ⅱ_Vol03_要約スライド.pdf","size":1085955,"url":"./shared-materials/information-vol-3.pdf","folderId":"default-vol3","folderName":"vol3"},
   {"id":"shared-information-vol-2","name":"情報概論Ⅱ Vol02_ 要約スライド.pdf","size":180843,"url":"./shared-materials/information-vol-2.pdf","folderId":"default-vol2","folderName":"vol2"},
   {"id":"shared-information-vol-1","name":"情報概論Ⅱ Vol01_ 要約スライド.pdf","size":211031,"url":"./shared-materials/information-vol-1.pdf","folderId":"default-vol1","folderName":"vol1"},
-  {"id":"shared-information-vol-8-review","name":"情報概論Ⅱ Vol.8 復習ガイド.pdf","size":399781,"url":"./shared-materials/information-vol-8-review.pdf","folderId":"d8ffca3c-16ae-482a-9317-8ffcfddc63d9","folderName":"vol8"},
   {"id":"shared-information-first-term-vol-28","name":"情報概論Ⅰ Vol.28 要約スライド.pdf","size":222543,"url":"./shared-materials/information-first-term-vol-28.pdf","folderId":"a689e543-42e7-43ab-813b-fe8d9680e2f9","folderName":"前期vol.28"},
   {"id":"shared-information-first-term-vol-27","name":"情報概論Ⅰ Vol.27 要約スライド.pdf","size":228795,"url":"./shared-materials/information-first-term-vol-27.pdf","folderId":"dd725331-bd62-4034-b48f-95bf6e7bbcde","folderName":"前期vol.27"},
   {"id":"shared-information-first-term-vol-26","name":"情報概論Ⅰ Vol.26 要約スライド.pdf","size":249289,"url":"./shared-materials/information-first-term-vol-26.pdf","folderId":"5b579395-ccb5-4abd-9ed2-210ac16feca0","folderName":"前期vol.26"},
