@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=topic-matched-first-term';
+import {defaultMaterials} from './default-materials.mjs?v=java-bronze-chapter-notes';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 

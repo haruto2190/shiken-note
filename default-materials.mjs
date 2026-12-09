@@ -1,4 +1,9 @@
 export const defaultMaterials = [
+  {"id":"shared-java-bronze-chapter-2-study","name":"Java SE Bronze 第2章 データ宣言と使用 学習ノート.pdf","size":516932,"url":"./shared-materials/java-bronze-chapter-2-study.pdf","folderId":"default-java-data","folderName":"第２章 データ宣言と使用"},
+  {"id":"shared-java-bronze-chapter-3-study","name":"Java SE Bronze 第3章 演算子と分岐 学習ノート.pdf","size":490413,"url":"./shared-materials/java-bronze-chapter-3-study.pdf","folderId":"default-java-operators","folderName":"第３章 演算子と分岐"},
+  {"id":"shared-java-bronze-chapter-4-study","name":"Java SE Bronze 第4章 ループ文 学習ノート.pdf","size":439514,"url":"./shared-materials/java-bronze-chapter-4-study.pdf","folderId":"default-java-loops","folderName":"第４章 ループ文"},
+  {"id":"shared-java-bronze-chapter-5-study","name":"Java SE Bronze 第5章 オブジェクト指向の概念 学習ノート.pdf","size":469453,"url":"./shared-materials/java-bronze-chapter-5-study.pdf","folderId":"default-java-object-oriented","folderName":"第５章 オブジェクト指向の概念"},
+  {"id":"shared-java-bronze-chapter-6-study","name":"Java SE Bronze 第6章 クラス定義とインスタンス 学習ノート.pdf","size":403681,"url":"./shared-materials/java-bronze-chapter-6-study.pdf","folderId":"default-java-classes","folderName":"第６章"},
   {"id":"shared-android-new-40-guide","name":"androidまとめ資料.pdf","size":698918,"url":"./shared-materials/android-new-40-guide.pdf","folderId":"default-android","folderName":"android"},
   {"id":"shared-sql-key-terms-exam-guide","name":"SQL_重要語句まとめ_試験範囲.pdf","size":34660,"url":"./shared-materials/sql-key-terms-exam-guide.pdf","folderId":"default-database","folderName":"データベース"},
   {"id":"shared-mysql-study-guide","name":"データベースまとめ資料.pdf","size":450401,"url":"./shared-materials/mysql-study-guide.pdf","folderId":"default-database","folderName":"データベース"},
