@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=swift-functions';
+} from './model.mjs?v=swift-optional';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=20261208-first-term-vol14';
 import {defaultMaterials} from './default-materials.mjs?v=20261208-first-term-vol14';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=swift-functions';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=swift-optional';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -1106,7 +1106,7 @@ function questionPanelContent(question) {
         <label for="code-response">解答コード</label>
         <textarea id="code-response" rows="9" maxlength="8000" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="code-response-help">
 ${markup(question.draft)}</textarea>
-        <p class="field-help" id="code-response-help">関数のコードを入力してください。下書きは自動保存されます。</p>
+        <p class="field-help" id="code-response-help">解答のコードを入力してください。下書きは自動保存されます。</p>
         <div class="result-actions" aria-label="自己採点" role="group">
           <button type="button" class="button primary" data-action="record-code-result" data-outcome="done">できた</button>
           <button type="button" class="button secondary" data-action="record-code-result" data-outcome="weak">苦手</button>

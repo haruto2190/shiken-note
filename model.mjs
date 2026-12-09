@@ -1,3 +1,4 @@
+import {swiftOptionalFolder, swiftOptionalQuestions} from './default-swift-optional.mjs?v=swift-optional';
 import {swiftFunctionsFolder, swiftFunctionsQuestions} from './default-swift-functions.mjs?v=swift-functions';
 import {javaClassesFolder, javaClassesQuestions} from './default-java-classes.mjs?v=java-classes-chapter';
 import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-answer-key';
@@ -87,7 +88,7 @@ export function initialState() {
   };
   restoreVolumeQuestionContent(state);
   addJavaChapters(state);
-  addSwiftFunctions(state);
+  addSwiftUnits(state);
   return state;
 }
 
@@ -166,13 +167,13 @@ export function updateDefaultQuestions(state) {
   const catalogUpdated = applyDecember8Catalog(state);
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
   const javaChapterAdded = addJavaChapters(state);
-  const swiftFunctionsAdded = addSwiftFunctions(state);
+  const swiftUnitsAdded = addSwiftUnits(state);
   const javaObjectOrientedQuestionsCorrected = correctJavaObjectOrientedQuestions(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
   const volumeContentRestored = restoreVolumeQuestionContent(state);
   return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored ||
-    javaChapterAdded || swiftFunctionsAdded || javaObjectOrientedQuestionsCorrected;
+    javaChapterAdded || swiftUnitsAdded || javaObjectOrientedQuestionsCorrected;
 }
 
 const javaObjectOrientedCorrections = [
@@ -214,12 +215,14 @@ function addJavaChapters(state) {
   return dataAdded || operatorsAdded || branchingAdded || loopsAdded || objectOrientedAdded || classesAdded;
 }
 
-function addSwiftFunctions(state) {
-  if (!state.december8CatalogApplied || state.swiftFunctionsAdded) return false;
+function addSwiftUnits(state) {
+  if (!state.december8CatalogApplied) return false;
   const parent = state.folders.find(folder => !folder.parentId && folder.id === 'category-swift') ??
     state.folders.find(folder => !folder.parentId && folder.name.normalize('NFKC').toLowerCase() === 'swift');
   if (!parent) return false;
-  return addChapter(state, parent, swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded');
+  const optionalAdded = addChapter(state, parent, swiftOptionalFolder, swiftOptionalQuestions, 'swiftOptionalAdded');
+  const functionsAdded = addChapter(state, parent, swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded');
+  return optionalAdded || functionsAdded;
 }
 
 function addChapter(state, parent, chapter, questions, flag) {
@@ -995,6 +998,7 @@ export function normalizeState(data) {
     javaLoopsChapterAdded: data.javaLoopsChapterAdded === true,
     javaObjectOrientedChapterAdded: data.javaObjectOrientedChapterAdded === true,
     javaClassesChapterAdded: data.javaClassesChapterAdded === true,
+    swiftOptionalAdded: data.swiftOptionalAdded === true,
     swiftFunctionsAdded: data.swiftFunctionsAdded === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
