@@ -71,9 +71,9 @@ const extractedVolumeQuestions = new Map(defaultStudyData.questions
   .map(item => [examQuestionKey(item.source), item]));
 
 const swiftUnits = [
-  [swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded'],
   [swiftBasicsFolder, swiftBasicsQuestions, 'swiftBasicsAdded'],
-  [swiftOptionalFolder, swiftOptionalQuestions, 'swiftOptionalAdded']
+  [swiftOptionalFolder, swiftOptionalQuestions, 'swiftOptionalAdded'],
+  [swiftFunctionsFolder, swiftFunctionsQuestions, 'swiftFunctionsAdded']
 ];
 const swiftFolderOrder = new Map(swiftUnits.map(([folder], index) => [folder.id, index]));
 const swiftQuestionOrder = new Map(swiftUnits.flatMap(([folder, questions], index) =>
@@ -239,15 +239,16 @@ function addSwiftUnits(state) {
 }
 
 function updateSwiftUnitOrder(state, parentId) {
-  if (state.swiftUnitOrderUpdated || !swiftUnits.every(([, , flag]) => state[flag])) return false;
+  if (state.swiftUnitNumberOrderApplied || !swiftUnits.every(([, , flag]) => state[flag])) return false;
 
   const folders = state.folders.filter(folder => folder.parentId === parentId && swiftFolderOrder.has(folder.id));
-  const previousOrder = [swiftBasicsFolder.id, swiftOptionalFolder.id, swiftFunctionsFolder.id];
+  const previousOrder = [swiftFunctionsFolder.id, swiftBasicsFolder.id, swiftOptionalFolder.id]
+    .filter(id => folders.some(folder => folder.id === id));
   // Update the former default; a different saved order may have been chosen by the learner.
-  if (folders.length === previousOrder.length && folders.every((folder, index) => folder.id === previousOrder[index])) {
+  if (folders.every((folder, index) => folder.id === previousOrder[index])) {
     const positions = folders.map(folder => state.folders.indexOf(folder));
-    const ordered = [folders[2], folders[0], folders[1]];
-    positions.forEach((position, index) => { state.folders[position] = ordered[index]; });
+    folders.sort((a, b) => swiftFolderOrder.get(a.id) - swiftFolderOrder.get(b.id));
+    positions.forEach((position, index) => { state.folders[position] = folders[index]; });
   }
 
   const positions = [];
@@ -259,7 +260,7 @@ function updateSwiftUnitOrder(state, parentId) {
   });
   questions.sort((a, b) => swiftQuestionOrder.get(a.id).index - swiftQuestionOrder.get(b.id).index);
   positions.forEach((position, index) => { state.questions[position] = questions[index]; });
-  state.swiftUnitOrderUpdated = true;
+  state.swiftUnitNumberOrderApplied = true;
   return true;
 }
 
@@ -1039,7 +1040,7 @@ export function normalizeState(data) {
     swiftBasicsAdded: data.swiftBasicsAdded === true,
     swiftOptionalAdded: data.swiftOptionalAdded === true,
     swiftFunctionsAdded: data.swiftFunctionsAdded === true,
-    swiftUnitOrderUpdated: data.swiftUnitOrderUpdated === true,
+    swiftUnitNumberOrderApplied: data.swiftUnitNumberOrderApplied === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,

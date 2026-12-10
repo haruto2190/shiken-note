@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=dec09-default-catalog';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=swift-unit-order';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=java-bronze-chapter-notes';
 
 const maxStudySize = 12 * 1024 * 1024;

@@ -3,7 +3,7 @@ import {
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
   statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=dec09-default-catalog';
+} from './model.mjs?v=swift-unit-order';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=java-bronze-chapter-notes';
 import {defaultMaterials} from './default-materials.mjs?v=java-bronze-chapter-notes';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=java-bronze-chapter-notes';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=swift-unit-order';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -2181,7 +2181,7 @@ function restoreBackup(input) {
     change(current => {
       const hasAndroid = study.folders.some(folder => folder.name.normalize('NFKC').toLowerCase() === 'android');
       Object.assign(current, study, {
-        swiftUnitOrderUpdated: true,
+        swiftUnitNumberOrderApplied: true,
         december8CatalogApplied: true,
         databaseReviewInSqlApplied: true,
         decemberCatalogApplied: true,
