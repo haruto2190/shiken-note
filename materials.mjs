@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=java-chapter-7-slides';
+import {defaultMaterials} from './default-materials.mjs?v=java-chapters-2-6-slides';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 
