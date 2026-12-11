@@ -1,4 +1,4 @@
-import {defaultMaterials} from './default-materials.mjs?v=java-bronze-chapter-notes';
+import {defaultMaterials} from './default-materials.mjs?v=java-chapter-7-slides';
 
 export const maxMaterialSize = 20 * 1024 * 1024;
 
