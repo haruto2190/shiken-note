@@ -923,6 +923,16 @@ export function recordAttempt(question, outcome, date, response = question.draft
   question.draft = '';
 }
 
+export function resetLearningProgress(state) {
+  for (const question of state.questions) {
+    question.completed = false;
+    question.history = [];
+    question.openedAt = null;
+    question.sourceOpenedAt = null;
+  }
+  state.lastId = null;
+}
+
 export function sourceURL(value) {
   try {
     const url = new URL(value);

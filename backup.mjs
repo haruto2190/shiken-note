@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=java-inheritance-chapter';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=learning-progress-reset';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=java-bronze-chapter-notes';
 
 const maxStudySize = 12 * 1024 * 1024;

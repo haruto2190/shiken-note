@@ -2,8 +2,8 @@ import {
   STORAGE_KEY, MAX_QUESTIONS, MAX_FOLDERS, CHOICE_LABELS, CHECKBOX_CHOICE_LABELS, ANDROID_DEFAULT_VERSION,
   initialState, normalizeState, normalizeMultipleChoice, foldersInDisplayOrder,
   updateDefaultQuestions, questionOrigin, questionDuplicateKey,
-  statusOf, setStatus, recordAttempt, sourceURL, extractQuestions
-} from './model.mjs?v=java-inheritance-chapter';
+  statusOf, setStatus, recordAttempt, resetLearningProgress, sourceURL, extractQuestions
+} from './model.mjs?v=learning-progress-reset';
 import {extractReferenceLinks, extractHTMLLinks} from './problem-links.mjs';
 import {
   examImportRequest, parseExamPage, examImageMarker, normalizeExamImages, examQuestionKey
@@ -16,7 +16,7 @@ import {initializeGoogleLogin} from './google-login.mjs';
 import {firebaseSettings} from './firebase-settings.mjs';
 import {listMaterials, addMaterial, readMaterial, materialPreviewType, removeMaterial, restoreMaterial} from './materials.mjs?v=java-bronze-chapter-notes';
 import {defaultMaterials} from './default-materials.mjs?v=java-bronze-chapter-notes';
-import {learningBackup, createBackup, readBackup} from './backup.mjs?v=java-inheritance-chapter';
+import {learningBackup, createBackup, readBackup} from './backup.mjs?v=learning-progress-reset';
 import {mockTestDisplayOrder, mockTestFolderId, mockTestFolderName} from './default-mock-test.mjs?v=20261206-mixed-mock-test';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -1165,6 +1165,8 @@ ${markup(question.note)}</textarea>
 
 function dataPage() {
   const demos = state.questions.filter(question => question.demo).length;
+  const hasProgress = state.lastId !== null || state.questions.some(question =>
+    question.completed || question.history.length || question.openedAt || question.sourceOpenedAt);
   const disabled = googleLoginBusy ? 'disabled' : '';
   const accountControls = googleLogin?.uid ? `
     <p>${account ? '問題・フォルダ・メモ・進捗をアカウントに保存します。' : 'アカウントのデータを読み込めていません。'}</p>
@@ -1195,6 +1197,13 @@ function dataPage() {
         <input id="backup-file" type="file" accept=".json,.zip,application/json,application/zip" hidden>
         <p id="backup-status" class="form-message" role="status" hidden></p>
         <a class="button secondary" id="backup-download" hidden>ZIPを保存</a>
+      </section>
+      <section class="panel">
+        <h2>学習記録のリセット</h2>
+        <p>全問題の「できた」マーク、解答履歴、前回開いた記録を消します。「苦手」マークやメモ、下書きは残ります。</p>
+        <p>${hasProgress ? 'リセットの直前に学習データをJSONで書き出します。' : 'リセットする学習記録はありません。'}</p>
+        <button type="button" class="button danger" data-action="reset-learning-progress"
+          ${hasProgress && (!googleLogin?.uid || account) ? '' : 'disabled'}>できた・履歴をすべてリセット</button>
       </section>
       ${demos ? `<section class="panel">
         <h2>サンプル問題</h2>
@@ -2101,14 +2110,37 @@ function backupFilename(extension) {
   return `shiken-note-${date}.${extension}`;
 }
 
-function exportLearningBackup() {
-  const href = URL.createObjectURL(learningBackup(state));
+function downloadLearningBackup(data, filename) {
+  const href = URL.createObjectURL(learningBackup(data));
   const link = document.createElement('a');
   link.href = href;
-  link.download = backupFilename('json');
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+function exportLearningBackup() {
+  downloadLearningBackup(state, backupFilename('json'));
   toast('学習データを書き出しました。');
+}
+
+async function resetProgress() {
+  if (backupBusy || googleLoginBusy || (googleLogin?.uid && !account)) {
+    return toast('データ処理が終わってから、もう一度お試しください。');
+  }
+  if (account?.status === 'conflict') {
+    return toast('学習データを読み直してから、もう一度お試しください。');
+  }
+  const target = account ? 'ログイン中のアカウント' : 'このブラウザ';
+  if (!window.confirm(`${target}の「できた」マークと解答履歴、前回開いた記録をすべてリセットしますか？`)) return;
+  change(current => {
+    downloadLearningBackup(current, backupFilename('json').replace('.json', '-before-reset.json'));
+    resetLearningProgress(current);
+  });
+  render();
+  focusHeading();
+  const saved = account ? await account.flush() : !storageFailed;
+  toast(saved ? '「できた」マークと履歴をリセットしました。' : 'リセット結果を保存できませんでした。');
 }
 
 function updateBackupPanel() {
@@ -2388,6 +2420,7 @@ document.addEventListener('click', event => {
       break;
     case 'backup': exportBackup(); break;
     case 'backup-json': exportLearningBackup(); break;
+    case 'reset-learning-progress': resetProgress(); break;
     case 'restore': $('#backup-file')?.click(); break;
     case 'import-browser-data': importBrowserData(); break;
     case 'signin-account': changeGoogleLogin(true); break;
