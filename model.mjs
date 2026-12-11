@@ -1,6 +1,7 @@
 import {swiftBasicsFolder, swiftBasicsQuestions} from './default-swift-basics.mjs?v=swift-basics';
 import {swiftOptionalFolder, swiftOptionalQuestions} from './default-swift-optional.mjs?v=swift-optional';
 import {swiftFunctionsFolder, swiftFunctionsQuestions} from './default-swift-functions.mjs?v=swift-functions';
+import {javaInheritanceFolder, javaInheritanceQuestions} from './default-java-inheritance.mjs?v=java-inheritance-chapter';
 import {javaClassesFolder, javaClassesQuestions} from './default-java-classes.mjs?v=java-classes-chapter';
 import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-answer-key';
 import {javaLoopsFolder, javaLoopsQuestions} from './default-java-loops.mjs?v=java-loops-chapter';
@@ -225,7 +226,8 @@ function addJavaChapters(state) {
   const loopsAdded = addChapter(state, parent, javaLoopsFolder, javaLoopsQuestions, 'javaLoopsChapterAdded');
   const objectOrientedAdded = addChapter(state, parent, javaObjectOrientedFolder, javaObjectOrientedQuestions, 'javaObjectOrientedChapterAdded');
   const classesAdded = addChapter(state, parent, javaClassesFolder, javaClassesQuestions, 'javaClassesChapterAdded');
-  return dataAdded || operatorsAdded || branchingAdded || loopsAdded || objectOrientedAdded || classesAdded;
+  const inheritanceAdded = addChapter(state, parent, javaInheritanceFolder, javaInheritanceQuestions, 'javaInheritanceChapterAdded');
+  return dataAdded || operatorsAdded || branchingAdded || loopsAdded || objectOrientedAdded || classesAdded || inheritanceAdded;
 }
 
 function addSwiftUnits(state) {
@@ -1037,6 +1039,7 @@ export function normalizeState(data) {
     javaLoopsChapterAdded: data.javaLoopsChapterAdded === true,
     javaObjectOrientedChapterAdded: data.javaObjectOrientedChapterAdded === true,
     javaClassesChapterAdded: data.javaClassesChapterAdded === true,
+    javaInheritanceChapterAdded: data.javaInheritanceChapterAdded === true,
     swiftBasicsAdded: data.swiftBasicsAdded === true,
     swiftOptionalAdded: data.swiftOptionalAdded === true,
     swiftFunctionsAdded: data.swiftFunctionsAdded === true,
