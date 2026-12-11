@@ -1200,7 +1200,7 @@ function dataPage() {
       </section>
       <section class="panel">
         <h2>学習記録のリセット</h2>
-        <p>全問題の「できた」マーク、解答履歴、前回開いた記録を消します。「苦手」マークやメモ、下書きは残ります。</p>
+        <p>全問題の「できた」マーク、解答履歴、前回開いた記録を消します。</p>
         <p>${hasProgress ? 'リセットの直前に学習データをJSONで書き出します。' : 'リセットする学習記録はありません。'}</p>
         <button type="button" class="button danger" data-action="reset-learning-progress"
           ${hasProgress && (!googleLogin?.uid || account) ? '' : 'disabled'}>できた・履歴をすべてリセット</button>
