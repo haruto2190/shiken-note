@@ -1,4 +1,4 @@
-import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=learning-progress-reset';
+import {normalizeState, removeLegacyDefaultQuestions} from './model.mjs?v=information-vol9';
 import {listMaterials, readMaterial, maxMaterialSize} from './materials.mjs?v=java-chapters-2-6-slides';
 
 const maxStudySize = 12 * 1024 * 1024;

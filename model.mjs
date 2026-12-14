@@ -1,6 +1,7 @@
 import {swiftBasicsFolder, swiftBasicsQuestions} from './default-swift-basics.mjs?v=swift-basics';
 import {swiftOptionalFolder, swiftOptionalQuestions} from './default-swift-optional.mjs?v=swift-optional';
 import {swiftFunctionsFolder, swiftFunctionsQuestions} from './default-swift-functions.mjs?v=swift-functions';
+import {informationVol9Folder, informationVol9Questions} from './default-information-vol9.mjs';
 import {javaInheritanceFolder, javaInheritanceQuestions} from './default-java-inheritance.mjs?v=java-inheritance-chapter';
 import {javaClassesFolder, javaClassesQuestions} from './default-java-classes.mjs?v=java-classes-chapter';
 import {javaObjectOrientedFolder, javaObjectOrientedQuestions} from './default-java-object-oriented.mjs?v=java-object-oriented-answer-key';
@@ -103,6 +104,7 @@ export function initialState() {
   restoreVolumeQuestionContent(state);
   addJavaChapters(state);
   addSwiftUnits(state);
+  addInformationVol9(state);
   return state;
 }
 
@@ -182,12 +184,13 @@ export function updateDefaultQuestions(state) {
   const databaseReviewUpdated = placeDatabaseReviewInSql(state);
   const javaChapterAdded = addJavaChapters(state);
   const swiftUnitsAdded = addSwiftUnits(state);
+  const informationVol9Added = addInformationVol9(state);
   const javaObjectOrientedQuestionsCorrected = correctJavaObjectOrientedQuestions(state);
   const duplicatesMerged = mergeDuplicateChildQuestions(state);
   const supplementAdded = addInformationSupplement(state);
   const volumeContentRestored = restoreVolumeQuestionContent(state);
   return catalogUpdated || databaseReviewUpdated || duplicatesMerged || supplementAdded || volumeContentRestored ||
-    javaChapterAdded || swiftUnitsAdded || javaObjectOrientedQuestionsCorrected;
+    javaChapterAdded || swiftUnitsAdded || informationVol9Added || javaObjectOrientedQuestionsCorrected;
 }
 
 const javaObjectOrientedCorrections = [
@@ -238,6 +241,14 @@ function addSwiftUnits(state) {
   const added = swiftUnits.map(([folder, questions, flag]) => addChapter(state, parent, folder, questions, flag));
   const reordered = updateSwiftUnitOrder(state, parent.id);
   return reordered || added.some(Boolean);
+}
+
+function addInformationVol9(state) {
+  if (!state.december8CatalogApplied) return false;
+  const parent = state.folders.find(folder => folder.id === 'category-information') ??
+    state.folders.find(folder => !folder.parentId && folder.name === '情報概論');
+  if (!parent) return false;
+  return addChapter(state, parent, informationVol9Folder, informationVol9Questions, 'informationVol9Added');
 }
 
 function updateSwiftUnitOrder(state, parentId) {
@@ -1054,6 +1065,7 @@ export function normalizeState(data) {
     swiftOptionalAdded: data.swiftOptionalAdded === true,
     swiftFunctionsAdded: data.swiftFunctionsAdded === true,
     swiftUnitNumberOrderApplied: data.swiftUnitNumberOrderApplied === true,
+    informationVol9Added: data.informationVol9Added === true,
     informationSupplementApplied: data.informationSupplementApplied === true,
     databaseReviewInSqlApplied: data.databaseReviewInSqlApplied === true,
     december8CatalogApplied: data.december8CatalogApplied === true,
