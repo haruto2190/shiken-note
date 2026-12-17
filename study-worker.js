@@ -2,6 +2,7 @@ const root = new URL(self.registration.scope);
 const protectedRoot = new URL('_study/', root).pathname;
 const sessionPattern = /^[a-f0-9]{32}$/u;
 const sessionDuration = 8 * 60 * 60 * 1000;
+const vaultFile = 'study-aa545bd70667fbb1.vault';
 const securityHeaders = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'};
 let dbPromise;
 let encryptedPromise;
@@ -27,7 +28,10 @@ async function readSession(id) {
   const db = await sessions();
   return new Promise((resolve, reject) => {
     const request = db.transaction('sessions').objectStore('sessions').get(id);
-    request.onsuccess = () => resolve(request.result?.expires > Date.now() ? request.result : null);
+    request.onsuccess = () => {
+      const session = request.result;
+      resolve(session?.vaultFile === vaultFile && session.expires > Date.now() ? session : null);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -49,14 +53,14 @@ function rememberSession(record) {
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) return;
-      if (cursor.value.expires <= Date.now()) cursor.delete();
+      if (cursor.value.vaultFile !== vaultFile || cursor.value.expires <= Date.now()) cursor.delete();
       cursor.continue();
     };
   });
 }
 
 function encryptedVault() {
-  encryptedPromise ??= fetch(new URL('study.vault', root), {cache: 'no-cache'}).then(async response => {
+  encryptedPromise ??= fetch(new URL(vaultFile, root), {cache: 'no-cache'}).then(async response => {
     if (!response.ok) throw new Error('Vault unavailable');
     const file = new Uint8Array(await response.arrayBuffer());
     const signature = new TextDecoder().decode(file.subarray(0, 8));
@@ -96,7 +100,7 @@ async function unlock(code) {
   }
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
     byte.toString(16).padStart(2, '0')).join('');
-  await rememberSession({id, key, expires: Date.now() + sessionDuration});
+  await rememberSession({id, key, vaultFile, expires: Date.now() + sessionDuration});
   openedVault = {id, promise: Promise.resolve(vault)};
   return {status: 'ok', session: id};
 }

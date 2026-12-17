@@ -3,6 +3,32 @@ const input = document.querySelector('#invite-code');
 const button = form.querySelector('button');
 const message = document.querySelector('#message');
 
+async function currentWorker() {
+  const url = new URL('./study-worker.js?v=aa545bd70667fbb1', location.href);
+  const registration = await navigator.serviceWorker.register(url, {updateViaCache: 'none'});
+  const worker = [registration.installing, registration.waiting, registration.active]
+    .find(candidate => candidate?.scriptURL === url.href);
+  if (!worker) throw new Error('The current study worker is unavailable');
+  if (worker.state === 'activated') return worker;
+
+  await new Promise((resolve, reject) => {
+    const finish = error => {
+      clearTimeout(timeout);
+      worker.removeEventListener('statechange', check);
+      if (error) reject(error);
+      else resolve();
+    };
+    const check = () => {
+      if (worker.state === 'activated') finish();
+      if (worker.state === 'redundant') finish(new Error('Study worker installation failed'));
+    };
+    const timeout = setTimeout(() => finish(new Error('Study worker installation timed out')), 15_000);
+    worker.addEventListener('statechange', check);
+    check();
+  });
+  return worker;
+}
+
 function startSession(worker, code) {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
@@ -31,9 +57,7 @@ form.addEventListener('submit', async event => {
   button.disabled = true;
   message.textContent = '試験ノートを開いています。';
   try {
-    await navigator.serviceWorker.register('./study-worker.js');
-    const {active} = await navigator.serviceWorker.ready;
-    const result = await startSession(active, code);
+    const result = await startSession(await currentWorker(), code);
     if (result.status === 'invalid') {
       message.textContent = '招待コードが違います。';
       input.select();
