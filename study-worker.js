@@ -1,7 +1,6 @@
 const root = new URL(self.registration.scope);
 const protectedRoot = new URL('_study/', root).pathname;
 const sessionPattern = /^[a-f0-9]{32}$/u;
-const sessionDuration = 8 * 60 * 60 * 1000;
 const vaultFile = 'study-aa545bd70667fbb1.vault';
 const securityHeaders = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'};
 let dbPromise;
@@ -24,13 +23,17 @@ function sessions() {
   return dbPromise;
 }
 
+function isCurrentSession(session) {
+  return session?.vaultFile === vaultFile && (session.expires === undefined || session.expires > Date.now());
+}
+
 async function readSession(id) {
   const db = await sessions();
   return new Promise((resolve, reject) => {
     const request = db.transaction('sessions').objectStore('sessions').get(id);
     request.onsuccess = () => {
       const session = request.result;
-      resolve(session?.vaultFile === vaultFile && session.expires > Date.now() ? session : null);
+      resolve(isCurrentSession(session) ? session : null);
     };
     request.onerror = () => reject(request.error);
   });
@@ -40,21 +43,32 @@ async function changeSessions(write) {
   const db = await sessions();
   return new Promise((resolve, reject) => {
     const txn = db.transaction('sessions', 'readwrite');
-    write(txn.objectStore('sessions'));
-    txn.oncomplete = () => resolve();
+    let result;
+    write(txn.objectStore('sessions'), value => { result = value; });
+    txn.oncomplete = () => resolve(result);
     txn.onabort = () => reject(txn.error);
   });
 }
 
-function rememberSession(record) {
-  return changeSessions(store => {
-    store.put(record);
-    const request = store.openCursor();
+function rememberSession(store, {id, key}) {
+  store.clear();
+  store.put({id, key, vaultFile});
+}
+
+function resumeSession() {
+  return changeSessions((store, respond) => {
+    const request = store.getAll();
     request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      if (cursor.value.vaultFile !== vaultFile || cursor.value.expires <= Date.now()) cursor.delete();
-      cursor.continue();
+      const current = request.result.filter(isCurrentSession);
+      const session = current.find(record => record.expires === undefined) ??
+        current.sort((a, b) => b.expires - a.expires)[0];
+      if (!session) {
+        respond({status: 'locked'});
+        return;
+      }
+      // Keep sessions from the previous release when the invitation code hasn't changed.
+      if (session.expires !== undefined) rememberSession(store, session);
+      respond({status: 'ok', session: session.id});
     };
   });
 }
@@ -100,7 +114,7 @@ async function unlock(code) {
   }
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
     byte.toString(16).padStart(2, '0')).join('');
-  await rememberSession({id, key, vaultFile, expires: Date.now() + sessionDuration});
+  await changeSessions(store => rememberSession(store, {id, key}));
   openedVault = {id, promise: Promise.resolve(vault)};
   return {status: 'ok', session: id};
 }
@@ -118,8 +132,8 @@ function protectedPath(url) {
 async function lock(url) {
   const target = protectedPath(url);
   if (!target) return {status: 'error'};
-  await changeSessions(store => store.delete(target.id));
-  if (openedVault?.id === target.id) openedVault = undefined;
+  await changeSessions(store => store.clear());
+  openedVault = undefined;
   return {status: 'ok'};
 }
 
@@ -129,10 +143,11 @@ self.addEventListener('message', event => {
   const {action, code} = event.data ?? {};
   const url = new URL(event.source.url);
   let operation;
-  if (action === 'unlock' && url.origin === root.origin && url.pathname === root.pathname) {
-    operation = unlock(code);
+  if (url.origin === root.origin && url.pathname === root.pathname) {
+    if (action === 'unlock') operation = unlock(code);
+    if (action === 'resume') operation = resumeSession();
   } else if (action === 'lock') operation = lock(url);
-  else return;
+  if (!operation) return;
   event.waitUntil(operation.then(result => port.postMessage(result), () => port.postMessage({status: 'error'})));
 });
 

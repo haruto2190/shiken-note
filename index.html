@@ -6,15 +6,16 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <title>試験ノート｜招待コード</title>
-  <link rel="stylesheet" href="./invite.css">
-  <script type="module" src="./invite.mjs?v=aa545bd70667fbb1"></script>
+  <link rel="stylesheet" href="./invite.css?v=66753470de5bc831">
+  <script type="module" src="./invite.mjs?v=66753470de5bc831"></script>
 </head>
 <body>
   <main>
     <header><span>試験対策</span><h1>試験ノート</h1></header>
     <form>
       <label for="invite-code">招待コード</label>
-      <input id="invite-code" type="password" maxlength="48" required autocomplete="off" spellcheck="false" autocapitalize="off">
+      <input id="invite-code" type="password" maxlength="48" required autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="invite-help">
+      <p class="field-help" id="invite-help">このブラウザでは、次回から自動で開きます。</p>
       <button type="submit">試験ノートを開く</button>
       <p id="message" role="status" aria-live="polite"></p>
     </form>

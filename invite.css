@@ -43,3 +43,4 @@ button:disabled { opacity: .65; cursor: wait; }
 :focus-visible { outline: .18rem solid #4357ad; outline-offset: .18rem; }
 #message { color: #586780; margin: 0; }
 #message:empty { display: none; }
+.field-help { color: #586780; font-size: .9rem; margin: 0; }
