@@ -1,7 +1,9 @@
 const root = new URL(self.registration.scope);
 const protectedRoot = new URL('_study/', root).pathname;
 const sessionPattern = /^[a-f0-9]{32}$/u;
-const vaultFile = 'study-aa545bd70667fbb1.vault';
+const vaultFile = 'study-688900ad91d27cec.vault';
+// Existing sessions use the earlier salt-based bundle name as the invitation identifier.
+const invitationId = 'study-aa545bd70667fbb1.vault';
 const securityHeaders = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'};
 let dbPromise;
 let encryptedPromise;
@@ -24,7 +26,7 @@ function sessions() {
 }
 
 function isCurrentSession(session) {
-  return session?.vaultFile === vaultFile && (session.expires === undefined || session.expires > Date.now());
+  return session?.vaultFile === invitationId && (session.expires === undefined || session.expires > Date.now());
 }
 
 async function readSession(id) {
@@ -52,7 +54,7 @@ async function changeSessions(write) {
 
 function rememberSession(store, {id, key}) {
   store.clear();
-  store.put({id, key, vaultFile});
+  store.put({id, key, vaultFile: invitationId});
 }
 
 function resumeSession() {
