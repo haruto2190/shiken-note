@@ -4,7 +4,7 @@ const button = form.querySelector('button');
 const message = document.querySelector('#message');
 
 async function currentWorker() {
-  const url = new URL('./study-worker.js?v=fab8a6421372fce0', location.href);
+  const url = new URL('./study-worker.js?v=064e1135008aae0a', location.href);
   const registration = await navigator.serviceWorker.register(url, {updateViaCache: 'none'});
   const worker = [registration.installing, registration.waiting, registration.active]
     .find(candidate => candidate?.scriptURL === url.href);

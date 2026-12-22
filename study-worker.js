@@ -1,7 +1,7 @@
 const root = new URL(self.registration.scope);
 const protectedRoot = new URL('_study/', root).pathname;
 const sessionPattern = /^[a-f0-9]{32}$/u;
-const vaultFile = 'study-1cedf9d3143c1c9a.vault';
+const vaultFile = 'study-6a9666a606e6d5df.vault';
 // Existing sessions use the earlier salt-based bundle name as the invitation identifier.
 const invitationId = 'study-aa545bd70667fbb1.vault';
 const securityHeaders = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'};
